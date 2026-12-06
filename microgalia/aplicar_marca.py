@@ -250,6 +250,12 @@ def workflows():
             f.write(text)
         print("  modificado:", rel)
 
+    # Repos nuevos dan al GITHUB_TOKEN solo lectura: la compilacion necesita publicar la Release
+    patch(".github/workflows/flutter-tag.yml", [
+        ("  run-flutter-tag-build:\n    uses: ./.github/workflows/flutter-build.yml\n",
+         "  run-flutter-tag-build:\n    permissions:\n      contents: write\n    uses: ./.github/workflows/flutter-build.yml\n"),
+    ])
+
     # Workflows de RustDesk que no necesitamos (CI, nightly programado, F-Droid...)
     keep = {"flutter-build.yml", "flutter-tag.yml", "bridge.yml", "third-party-RustDeskTempTopMostWindow.yml"}
     wdir = os.path.join(ROOT, ".github", "workflows")
