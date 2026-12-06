@@ -71,6 +71,10 @@ def core():
          f'pub const RENDEZVOUS_SERVERS: &[&str] = &["{SERVER}"];'),
         ('pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";',
          f'pub const RS_PUB_KEY: &str = "{KEY}";'),
+        # Oculta "Con tecnologia de RustDesk" en la pantalla principal. Los avisos legales
+        # (copyright de Purslane y licencia AGPL) siguen en Ajustes > Acerca de.
+        ('pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
+         'pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("hide-powered-by-me".to_owned(), "Y".to_owned())]));'),
     ])
     winres = [
         ('LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',
