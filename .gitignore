@@ -60,3 +60,10 @@ flutter/web/
 /third_party/libdrmtap/
 # Local git worktrees
 .worktrees/
+
+# Microgalia: recursos de marca que deben subirse aunque coincidan con *png
+!flutter/assets/icon.png
+!flutter/assets/logo.png
+!flutter/assets/logo_dark.png
+!microgalia/fuente/*.png
+!microgalia/vista_previa_recursos.png

@@ -75,6 +75,14 @@ def core():
         # (copyright de Purslane y licencia AGPL) siguen en Ajustes > Acerca de.
         ('pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
          'pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("hide-powered-by-me".to_owned(), "Y".to_owned())]));'),
+        # Rendimiento por defecto (v2). Codec por hardware, codec automatico y 30 FPS ya son
+        # el valor de fabrica; aqui: calidad "Optimizar tiempo de reaccion" (low) en el lado
+        # del tecnico y permitir quitar el fondo de escritorio en el equipo controlado.
+        # Son valores por defecto: cada usuario puede cambiarlos.
+        ('pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
+         'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("allow-remove-wallpaper".to_owned(), "Y".to_owned())]));'),
+        ('pub static ref DEFAULT_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
+         'pub static ref DEFAULT_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("image_quality".to_owned(), "low".to_owned())]));'),
     ])
     winres = [
         ('LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',

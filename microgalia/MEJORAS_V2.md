@@ -10,12 +10,12 @@ transferencias de archivos grandes (2 GB habituales, VHDX de hasta 200 GB puntua
 Valores por defecto (vía `DEFAULT_DISPLAY_SETTINGS` / `DEFAULT_SETTINGS` en
 `libs/hbb_common/src/config.rs`; **verificar los nombres exactos de las claves en el
 código de la versión** antes de aplicarlos):
-- [ ] Códec: preferir hardware (H.264/H.265) cuando el equipo lo admita.
-- [ ] Calidad de imagen: "Optimizar tiempo de reacción".
-- [ ] FPS: 30 (subible a 60 por el técnico).
-- [ ] Quitar el fondo de escritorio durante las sesiones entrantes.
+- [x] Códec: hardware (H.264/H.265) — ya es el valor de fábrica (`enable-hwcodec`, códec `auto`).
+- [x] Calidad de imagen: "Optimizar tiempo de reacción" (`image_quality=low`) — aplicado en 1.5.3-2.
+- [x] FPS: 30 — ya es el valor de fábrica.
+- [x] Quitar el fondo de escritorio (`allow-remove-wallpaper=Y`) — aplicado en 1.5.3-2.
 
-## 2. Nombre con espacio en accesos directos
+## 2. Nombre con espacio en accesos directos (aplazado: +15 sitios en instalar/actualizar/desinstalar y MSI)
 - [ ] Accesos directos y menú Inicio como "Microgalia Soporte" en vez de
   "MicrogaliaSoporte" (el nombre interno sigue sin espacio). Tocar los `.lnk` de
   instalación **y** de desinstalación/actualización en `src/platform/windows.rs` a la vez.
@@ -27,6 +27,12 @@ código de la versión** antes de aplicarlos):
 ## 4. Revisión con capturas reales de la 1.5.3-1
 - [ ] Comparar las capturas reales con las maquetas (`maqueta/renders`) y corregir
   lo que difiera.
+
+## Corregido en 1.5.3-2
+- La 1.5.3-1 falló: al crear el repo desde Windows se perdieron los bits de ejecución
+  (30 scripts) y no se subieron 121 archivos que `.gitignore` excluye pero RustDesk
+  fuerza (iconos, svg, `libs/portable/src/res/label.png`) ni nuestros `flutter/assets/logo*.png`.
+  Se añadieron con `git add -f` y excepciones en `.gitignore`.
 
 ## 5. Más adelante
 - [ ] Firma de código: certificado de Windows y cuenta de Apple Developer cuando se
