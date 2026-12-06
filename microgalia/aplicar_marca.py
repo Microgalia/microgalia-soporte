@@ -187,7 +187,7 @@ def set_job_if(block, cond):
 
 
 def disable_step(block, step_name):
-    m = re.search(r"^(\s+)- name: " + re.escape(step_name) + r"\s*$", block, re.M)
+    m = re.search(r"^([ ]+)- name: " + re.escape(step_name) + r"[ ]*$", block, re.M)
     if not m:
         errors.append(f"flutter-build.yml: paso no encontrado {step_name!r}")
         return block

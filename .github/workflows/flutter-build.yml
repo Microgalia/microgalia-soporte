@@ -340,9 +340,6 @@ jobs:
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
           if (Test-Path ./rustdesk/rustdesk.exe) { mv ./rustdesk/rustdesk.exe ./rustdesk/MicrogaliaSoporte.exe }
-          if (Test-Path ./rustdesk/rustdesk.exe) { mv ./rustdesk/rustdesk.exe ./rustdesk/MicrogaliaSoporte.exe }
-          if (Test-Path ./rustdesk/rustdesk.exe) { mv ./rustdesk/rustdesk.exe ./rustdesk/MicrogaliaSoporte.exe }
-          if (Test-Path ./rustdesk/rustdesk.exe) { mv ./rustdesk/rustdesk.exe ./rustdesk/MicrogaliaSoporte.exe }
 
           # Download usbmmidd_v2.zip and extract it to ./rustdesk
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
@@ -507,8 +504,6 @@ jobs:
           sha256sum ../../SignOutput/MicrogaliaSoporte-*.msi
 
       - name: Build pre-built MSI template
-
-        if: false
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
         # tree is reset around this second variant; and it locates the app as
         # <app-name>.exe inside the dist, so the dist copy is renamed to match.
@@ -526,7 +521,7 @@ jobs:
         # Building the arm64 template on the native arm64 runner makes the ARM
         # package available: the build agents are x64 and cannot run
         # preprocess.py against an ARM exe.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: false
         run: |
           git checkout -- res/msi
           cp -r ./rustdesk ./rustdesk-msi-template
