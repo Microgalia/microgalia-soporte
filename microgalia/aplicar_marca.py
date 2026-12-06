@@ -156,7 +156,8 @@ def macos():
 
 # ----------------------------------------------------------------- GitHub Actions
 DISABLED_JOBS = [
-    "validate-update-metadata-keys", "generate-sbom", "build-for-windows-sciter", "build-rustdesk-ios",
+    # validate-update-metadata-keys NO: casi todos los jobs dependen de el (sus pasos ya se saltan solos)
+    "generate-sbom", "build-for-windows-sciter", "build-rustdesk-ios",
     "publish-signed-update-metadata", "build-rustdesk-linux", "build-rustdesk-linux-drm",
     "build-rustdesk-linux-sciter", "build-appimage", "build-flatpak", "build-rustdesk-web", "publish_unsigned",
 ]
