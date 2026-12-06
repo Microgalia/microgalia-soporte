@@ -37,10 +37,10 @@ def patch(rel, pairs, count=None):
         text = f.read()
     orig = text
     for old, new in pairs:
-        if old in text:
+        if new in text:
+            pass  # ya aplicado (se mira primero: el texto nuevo puede contener al viejo)
+        elif old in text:
             text = text.replace(old, new)
-        elif new in text:
-            pass  # ya aplicado
         else:
             errors.append(f"{rel}: no se encuentra -> {old[:90]!r}")
     if text != orig:
@@ -221,9 +221,10 @@ def workflows():
         if name in DISABLED_JOBS:
             block = set_job_if(block, "false")
         elif name == "build-for-windows-flutter":
-            block = block.replace(
-                "./rustdesk\n",
-                f"./rustdesk\n          if (Test-Path ./rustdesk/rustdesk.exe) {{ mv ./rustdesk/rustdesk.exe ./rustdesk/{APP}.exe }}\n", 1)
+            if f"mv ./rustdesk/rustdesk.exe ./rustdesk/{APP}.exe" not in block:
+                block = block.replace(
+                    "./rustdesk\n",
+                    f"./rustdesk\n          if (Test-Path ./rustdesk/rustdesk.exe) {{ mv ./rustdesk/rustdesk.exe ./rustdesk/{APP}.exe }}\n", 1)
             block = block.replace("-e ../../rustdesk/rustdesk.exe", f"-e ../../rustdesk/{APP}.exe")
             block = block.replace("python preprocess.py --arp -d ../../rustdesk\n",
                                   f"python preprocess.py --arp -d ../../rustdesk --app-name {APP}\n")
