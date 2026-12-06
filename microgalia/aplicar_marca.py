@@ -1,0 +1,279 @@
+"""Aplica la marca Microgalia Soporte sobre el codigo de RustDesk.
+
+Uso (desde la raiz del repositorio):  python microgalia/aplicar_marca.py
+Es idempotente: se puede ejecutar varias veces. Si una version nueva de RustDesk
+cambia algun fragmento esperado, el script se detiene y dice cual.
+Despues ejecutar microgalia/generar_recursos.py para iconos y logos.
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+# ----------------------------------------------------------------- datos de marca
+APP = "MicrogaliaSoporte"            # nombre interno: servicio, carpetas, ejecutable (sin espacios)
+DISPLAY = "Microgalia Soporte"       # nombre visible
+PUBLISHER = "Microgalia"
+SERVER = "microgalia.microgaliaconecta.es"
+KEY = "D2zwWueN+cM5ktalvJuJey+w3CHpJo0GRBQAXIj9m3A="
+BUNDLE_ID = "es.microgalia.soporte"
+COPYRIGHT = "Copyright © 2026 Microgalia. Basado en RustDesk © Purslane Tech Pte. Ltd. (AGPL-3.0)"
+ACCENT = "0xFF171695"                # azul marino Microgalia
+ACCENT_ALT = "0xFF00A6D6"            # cian Microgalia
+
+
+def ccolor(alpha_hex, base=ACCENT):
+    return "0x" + alpha_hex + base[4:]
+
+
+errors = []
+
+
+def patch(rel, pairs, count=None):
+    """pairs: lista de (viejo, nuevo). Sustituye todas las apariciones."""
+    path = os.path.join(ROOT, rel)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    orig = text
+    for old, new in pairs:
+        if old in text:
+            text = text.replace(old, new)
+        elif new in text:
+            pass  # ya aplicado
+        else:
+            errors.append(f"{rel}: no se encuentra -> {old[:90]!r}")
+    if text != orig:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        print("  modificado:", rel)
+
+
+def patch_re(rel, pattern, repl, expect_min=1):
+    path = os.path.join(ROOT, rel)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    new, n = re.subn(pattern, repl, text, flags=re.M)
+    if n < expect_min and repl.replace("\\1", "") not in text:
+        errors.append(f"{rel}: patron sin coincidencias -> {pattern[:90]!r}")
+    if new != text:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(new)
+        print("  modificado:", rel)
+
+
+# ----------------------------------------------------------------- nucleo
+def core():
+    patch("libs/hbb_common/src/config.rs", [
+        ('APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());',
+         f'APP_NAME: RwLock<String> = RwLock::new("{APP}".to_owned());'),
+        ('pub const RENDEZVOUS_SERVERS: &[&str] = &["rs-ny.rustdesk.com"];',
+         f'pub const RENDEZVOUS_SERVERS: &[&str] = &["{SERVER}"];'),
+        ('pub const RS_PUB_KEY: &str = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";',
+         f'pub const RS_PUB_KEY: &str = "{KEY}";'),
+    ])
+    winres = [
+        ('LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',
+         f'LegalCopyright = "{COPYRIGHT}"'),
+        ('ProductName = "RustDesk"', f'ProductName = "{DISPLAY}"'),
+        ('FileDescription = "RustDesk Remote Desktop"', f'FileDescription = "{DISPLAY} - Asistencia remota"'),
+        ('OriginalFilename = "rustdesk.exe"', f'OriginalFilename = "{APP}.exe"'),
+    ]
+    patch("Cargo.toml", winres + [
+        ('[package.metadata.bundle]\nname = "RustDesk"\nidentifier = "com.carriez.rustdesk"',
+         f'[package.metadata.bundle]\nname = "{APP}"\nidentifier = "{BUNDLE_ID}"'),
+    ])
+    patch("libs/portable/Cargo.toml", winres)
+
+
+# ----------------------------------------------------------------- Windows
+def windows():
+    patch("flutter/windows/runner/Runner.rc", [
+        ('VALUE "CompanyName", "Purslane Tech Pte. Ltd."', f'VALUE "CompanyName", "{PUBLISHER}"'),
+        ('VALUE "FileDescription", "RustDesk Remote Desktop"', f'VALUE "FileDescription", "{DISPLAY} - Asistencia remota"'),
+        ('VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',
+         f'VALUE "LegalCopyright", "{COPYRIGHT}"'),
+        ('VALUE "OriginalFilename", "rustdesk.exe"', f'VALUE "OriginalFilename", "{APP}.exe"'),
+        ('VALUE "ProductName", "RustDesk"', f'VALUE "ProductName", "{DISPLAY}"'),
+    ])
+    # Nombre visible en "Agregar o quitar programas" (solo texto del registro)
+    patch("src/platform/windows.rs", [
+        ('reg add {subkey} /f /v DisplayName /t REG_SZ /d \\"{app_name}\\"',
+         f'reg add {{subkey}} /f /v DisplayName /t REG_SZ /d \\"{DISPLAY}\\"'),
+        ('reg add {subkey} /f /v Publisher /t REG_SZ /d \\"{app_name}\\"',
+         f'reg add {{subkey}} /f /v Publisher /t REG_SZ /d \\"{PUBLISHER}\\"'),
+    ])
+
+
+# ----------------------------------------------------------------- interfaz Flutter
+def flutter_ui():
+    patch("flutter/lib/common.dart", [
+        ("static const Color accent = Color(0xFF0071FF);", f"static const Color accent = Color({ACCENT});"),
+        ("static const Color accent50 = Color(0x770071FF);", f"static const Color accent50 = Color({ccolor('77')});"),
+        ("static const Color accent80 = Color(0xAA0071FF);", f"static const Color accent80 = Color({ccolor('AA')});"),
+        ("static const Color idColor = Color(0xFF00B6F0);", f"static const Color idColor = Color({ACCENT_ALT});"),
+        ("static const Color button = Color(0xFF2C8CFF);", f"static const Color button = Color({ACCENT});"),
+        ("String getWindowName({WindowType? overrideType}) {\n  final name = bind.mainGetAppNameSync();",
+         f"String getWindowName({{WindowType? overrideType}}) {{\n  final name = '{DISPLAY}';"),
+    ])
+
+
+# ----------------------------------------------------------------- Android
+def android():
+    patch("flutter/android/app/src/main/AndroidManifest.xml", [
+        ('android:label="RustDesk Input"', f'android:label="{DISPLAY} Input"'),
+        ('android:label="RustDesk"', f'android:label="{DISPLAY}"'),
+    ])
+    patch("flutter/android/app/src/main/res/values/strings.xml", [
+        ('<string name="app_name">RustDesk</string>', f'<string name="app_name">{DISPLAY}</string>'),
+        ("when RustDesk screen sharing", f"when {DISPLAY} screen sharing"),
+        ("Keeps the RustDesk remote desktop host", f"Keeps the {DISPLAY} remote desktop host"),
+    ])
+    patch("flutter/android/app/build.gradle", [
+        ('applicationId "com.carriez.flutter_hbb"', f'applicationId "{BUNDLE_ID}"'),
+    ])
+
+
+# ----------------------------------------------------------------- macOS
+def macos():
+    patch("flutter/macos/Runner/Configs/AppInfo.xcconfig", [
+        ("PRODUCT_NAME = RustDesk", f"PRODUCT_NAME = {APP}"),
+        ("PRODUCT_BUNDLE_IDENTIFIER = com.carriez.flutterHbb", f"PRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID}"),
+        ("PRODUCT_COPYRIGHT = Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved.",
+         f"PRODUCT_COPYRIGHT = {COPYRIGHT}"),
+    ])
+    patch("flutter/macos/Runner/Info.plist", [
+        ("\t<key>CFBundleName</key>\n\t<string>$(PRODUCT_NAME)</string>",
+         f"\t<key>CFBundleName</key>\n\t<string>$(PRODUCT_NAME)</string>\n\t<key>CFBundleDisplayName</key>\n\t<string>{DISPLAY}</string>"),
+    ])
+    patch("flutter/macos/Runner.xcodeproj/project.pbxproj", [("RustDesk.app", f"{APP}.app")])
+    patch("flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme", [("RustDesk.app", f"{APP}.app")])
+    patch("build.py", [
+        ("./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')",
+         f"./build/macos/Build/Products/Release/{APP}.app/Contents/MacOS/')"),
+    ])
+
+
+# ----------------------------------------------------------------- GitHub Actions
+DISABLED_JOBS = [
+    "validate-update-metadata-keys", "generate-sbom", "build-for-windows-sciter", "build-rustdesk-ios",
+    "publish-signed-update-metadata", "build-rustdesk-linux", "build-rustdesk-linux-drm",
+    "build-rustdesk-linux-sciter", "build-appimage", "build-flatpak", "build-rustdesk-web", "publish_unsigned",
+]
+DISABLED_STEPS = ["Build pre-built MSI template", "Upload unsigned msi template"]
+
+
+def split_jobs(text):
+    """Devuelve [(nombre_job, inicio, fin)] segun las claves de 2 espacios bajo 'jobs:'."""
+    jobs_at = text.index("\njobs:\n")
+    marks = [(m.group(1), m.start()) for m in re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", text, re.M) if m.start() > jobs_at]
+    out = []
+    for i, (name, start) in enumerate(marks):
+        end = marks[i + 1][1] if i + 1 < len(marks) else len(text)
+        out.append((name, start, end))
+    return out
+
+
+def set_job_if(block, cond):
+    lines = block.split("\n")
+    for i, line in enumerate(lines[1:], 1):
+        if re.match(r"^    if:", line):
+            lines[i] = f"    if: {cond}"
+            return "\n".join(lines)
+        if re.match(r"^    steps:", line):
+            break
+    lines.insert(1, f"    if: {cond}")
+    return "\n".join(lines)
+
+
+def disable_step(block, step_name):
+    m = re.search(r"^(\s+)- name: " + re.escape(step_name) + r"\s*$", block, re.M)
+    if not m:
+        errors.append(f"flutter-build.yml: paso no encontrado {step_name!r}")
+        return block
+    indent = m.group(1) + "  "
+    start = m.end()
+    nxt = re.search(r"^" + re.escape(m.group(1)) + r"- name:", block[start:], re.M)
+    end = start + nxt.start() if nxt else len(block)
+    body = block[start:end]
+    if re.search(r"^" + indent + r"if:", body, re.M):
+        body = re.sub(r"^" + indent + r"if:.*$", indent + "if: false", body, count=1, flags=re.M)
+    else:
+        body = "\n" + indent + "if: false" + body
+    return block[:start] + body + block[end:]
+
+
+def workflows():
+    rel = ".github/workflows/flutter-build.yml"
+    path = os.path.join(ROOT, rel)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    orig = text
+    parts, last = [], 0
+    for name, start, end in split_jobs(text):
+        parts.append(text[last:start])
+        block = text[start:end]
+        if name in DISABLED_JOBS:
+            block = set_job_if(block, "false")
+        elif name == "build-for-windows-flutter":
+            block = block.replace(
+                "./rustdesk\n",
+                f"./rustdesk\n          if (Test-Path ./rustdesk/rustdesk.exe) {{ mv ./rustdesk/rustdesk.exe ./rustdesk/{APP}.exe }}\n", 1)
+            block = block.replace("-e ../../rustdesk/rustdesk.exe", f"-e ../../rustdesk/{APP}.exe")
+            block = block.replace("python preprocess.py --arp -d ../../rustdesk\n",
+                                  f"python preprocess.py --arp -d ../../rustdesk --app-name {APP}\n")
+            block = block.replace("SignOutput/rustdesk-", f"SignOutput/{APP}-")
+            # Copia "soporte rapido" (atendido): el nombre con -qs- activa ese modo en RustDesk
+            qs_src = f"mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/{APP}-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe\n"
+            qs_add = f"          cp ./SignOutput/{APP}-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/{APP}-qs-${{{{ matrix.job.arch }}}}.exe\n"
+            if qs_add not in block:
+                block = block.replace(qs_src, qs_src + qs_add, 1)
+            for s in DISABLED_STEPS:
+                block = disable_step(block, s)
+        elif name == "build-for-macOS":
+            block = block.replace("RustDesk.app", f"{APP}.app")
+            block = block.replace("/Contents/MacOS/RustDesk ", f"/Contents/MacOS/{APP} ")
+            block = block.replace("rustdesk-${{ env.VERSION }}", f"{APP}-${{{{ env.VERSION }}}}")
+            block = block.replace("rustdesk-${VERSION}", f"{APP}-${{VERSION}}")
+            block = block.replace("rustdesk*-${{ matrix.job.arch }}.dmg", f"{APP}*-${{{{ matrix.job.arch }}}}.dmg")
+        elif name in ("build-rustdesk-android", "build-rustdesk-android-universal"):
+            block = block.replace("rustdesk-${{ env.VERSION }}", f"{APP}-${{{{ env.VERSION }}}}")
+        parts.append(block)
+        last = end
+    parts.append(text[last:])
+    text = "".join(parts)
+    for check in (f"{APP}-qs-${{{{ matrix.job.arch }}}}.exe", f"./rustdesk/{APP}.exe", f"-e ../../rustdesk/{APP}.exe", f"--app-name {APP}\n", f"{APP}.app", f"SignOutput/{APP}-"):
+        if check not in text:
+            errors.append(f"{rel}: falta tras el parche {check!r}")
+    if text != orig:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        print("  modificado:", rel)
+
+    # Workflows de RustDesk que no necesitamos (CI, nightly programado, F-Droid...)
+    keep = {"flutter-build.yml", "flutter-tag.yml", "bridge.yml", "third-party-RustDeskTempTopMostWindow.yml"}
+    wdir = os.path.join(ROOT, ".github", "workflows")
+    for fname in os.listdir(wdir):
+        if fname not in keep:
+            os.remove(os.path.join(wdir, fname))
+            print("  eliminado workflow:", fname)
+
+
+def main():
+    print("Aplicando marca", DISPLAY)
+    core()
+    windows()
+    flutter_ui()
+    android()
+    macos()
+    workflows()
+    if errors:
+        print("\nERRORES (revisar, posible cambio de version de RustDesk):")
+        for e in errors:
+            print(" -", e)
+        sys.exit(1)
+    print("Marca aplicada correctamente.")
+
+
+if __name__ == "__main__":
+    main()
