@@ -166,6 +166,15 @@ pub fn core_main() -> Option<CoreMainAction> {
                 || config::LocalConfig::get_option("pre-elevate-service") == "Y"
                 || (!click_setup && crate::platform::is_elevated(None).unwrap_or(false)));
         crate::portable_service::client::set_quick_support(_is_quick_support);
+        if !crate::platform::is_installed()
+            && (is_quick_support_exe(&arg_exe)
+                || std::env::args().any(|a| a == "--quick_support"))
+        {
+            config::HARD_SETTINGS
+                .write()
+                .unwrap()
+                .insert("conn-type".to_owned(), "incoming".to_owned());
+        }
     }
     let mut log_name = "".to_owned();
     // Keep portable-service logs under a stable directory name.

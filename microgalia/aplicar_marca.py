@@ -17,6 +17,7 @@ DISPLAY = "Microgalia Soporte"       # nombre visible
 PUBLISHER = "Microgalia"
 SERVER = "microgalia.microgaliaconecta.es"
 KEY = "D2zwWueN+cM5ktalvJuJey+w3CHpJo0GRBQAXIj9m3A="
+API = f"https://{SERVER}:21114"    # libreta compartida (rustdesk-api tras HTTPS)
 BUNDLE_ID = "es.microgalia.soporte"
 COPYRIGHT = "Copyright © 2026 Microgalia. Basado en RustDesk © Purslane Tech Pte. Ltd. (AGPL-3.0)"
 ACCENT = "0xFF171695"                # azul marino Microgalia
@@ -74,13 +75,21 @@ def core():
         # Oculta "Con tecnologia de RustDesk" en la pantalla principal. Los avisos legales
         # (copyright de Purslane y licencia AGPL) siguen en Ajustes > Acerca de.
         ('pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
-         'pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("hide-powered-by-me".to_owned(), "Y".to_owned())]));'),
+         'pub static ref BUILTIN_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("hide-powered-by-me".to_owned(), "Y".to_owned()), '
+         # v3: sin esto el cliente quita ":21114" de las URL https y la libreta iria al 443 (Wing FTP)
+         '("allow-https-21114".to_owned(), "Y".to_owned())]));'),
         # Rendimiento por defecto (v2). Codec por hardware, codec automatico y 30 FPS ya son
         # el valor de fabrica; aqui: calidad "Optimizar tiempo de reaccion" (low) en el lado
         # del tecnico y permitir quitar el fondo de escritorio en el equipo controlado.
         # Son valores por defecto: cada usuario puede cambiarlos.
         ('pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
-         'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("allow-remove-wallpaper".to_owned(), "Y".to_owned())]));'),
+         'pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from(['
+         '("allow-remove-wallpaper".to_owned(), "Y".to_owned()), '
+         # v3: servidor/clave/API tambien como ajustes por defecto. Asi la app no muestra
+         # "configure su propio servidor" y la libreta usa HTTPS (si no, deduciria http://:21114).
+         f'("custom-rendezvous-server".to_owned(), "{SERVER}".to_owned()), '
+         f'("key".to_owned(), "{KEY}".to_owned()), '
+         f'("api-server".to_owned(), "{API}".to_owned())]));'),
         ('pub static ref DEFAULT_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = Default::default();',
          'pub static ref DEFAULT_DISPLAY_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from([("image_quality".to_owned(), "low".to_owned())]));'),
     ])
@@ -96,6 +105,24 @@ def core():
          f'[package.metadata.bundle]\nname = "{APP}"\nidentifier = "{BUNDLE_ID}"'),
     ])
     patch("libs/portable/Cargo.toml", winres)
+    # v3: el ejecutable de soporte atendido (-qs-) abre la ventana sencilla "solo entrante"
+    # (ID y contrasena, sin "Controlar escritorio remoto"). La app instalada no cambia.
+    patch("src/core_main.rs", [
+        ("""        crate::portable_service::client::set_quick_support(_is_quick_support);
+    }
+""", """        crate::portable_service::client::set_quick_support(_is_quick_support);
+        if !crate::platform::is_installed()
+            && (is_quick_support_exe(&arg_exe)
+                || std::env::args().any(|a| a == "--quick_support"))
+        {
+            config::HARD_SETTINGS
+                .write()
+                .unwrap()
+                .insert("conn-type".to_owned(), "incoming".to_owned());
+        }
+    }
+"""),
+    ])
 
 
 # ----------------------------------------------------------------- Windows
@@ -237,6 +264,9 @@ def workflows():
             block = block.replace("python preprocess.py --arp -d ../../rustdesk\n",
                                   f"python preprocess.py --arp -d ../../rustdesk --app-name {APP}\n")
             block = block.replace("SignOutput/rustdesk-", f"SignOutput/{APP}-")
+            # v3: fabricante del MSI (por defecto preprocess.py pone Purslane)
+            block = block.replace("preprocess.py --arp -d ../../rustdesk --app-name",
+                                  f"preprocess.py --arp --manufacturer {PUBLISHER} -d ../../rustdesk --app-name")
             # Copia "soporte rapido" (atendido): el nombre con -qs- activa ese modo en RustDesk
             qs_src = f"mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/{APP}-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe\n"
             qs_add = f"          cp ./SignOutput/{APP}-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/{APP}-qs-${{{{ matrix.job.arch }}}}.exe\n"

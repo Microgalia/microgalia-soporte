@@ -34,6 +34,14 @@ código de la versión** antes de aplicarlos):
   fuerza (iconos, svg, `libs/portable/src/res/label.png`) ni nuestros `flutter/assets/logo*.png`.
   Se añadieron con `git add -f` y excepciones en `.gitignore`.
 
+## Aplicado en 1.5.3-3 (07/12/2026)
+- Soporte atendido (`-qs-`): ventana sencilla "solo entrante" (HARD_SETTINGS conn-type=incoming).
+- Servidor, clave y API como ajustes por defecto: desaparece "configure su propio servidor".
+- Libreta compartida: api-server `https://microgalia.microgaliaconecta.es:21114` y
+  `allow-https-21114=Y` (si no, el cliente quita el puerto e iría al 443 de Wing FTP).
+- Fabricante del MSI: Microgalia.
+- Tema: se mantiene el de Windows (decisión de Microgalia).
+
 ## 5. Más adelante
 - [ ] Firma de código: certificado de Windows y cuenta de Apple Developer cuando se
   compren (los workflows ya tienen los pasos; solo faltan los secretos).
