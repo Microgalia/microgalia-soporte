@@ -309,6 +309,125 @@ def workflows():
             print("  eliminado workflow:", fname)
 
 
+# ----------------------------------------------------------------- v4: tres programas
+# 1) Soporte rapido (-rapido / -qs-): ventana estrecha, sin "Instalar", sin lapiz ni menu.
+# 2) Equipo y 3) Tecnico: ejecutables generados por cliente con generar_instalador.ps1
+#    (contrasena y contrasena de configuracion dentro, ver microgalia/codigo/microgalia.rs).
+# Configuracion protegida con contrasena al entrar en Ajustes (estilo Supremo).
+def modos_v4():
+    import shutil
+    shutil.copyfile(os.path.join(ROOT, "microgalia", "codigo", "microgalia.rs"),
+                    os.path.join(ROOT, "src", "microgalia.rs"))
+    patch("src/lib.rs", [
+        ("pub mod core_main;\n", "pub mod core_main;\n#[cfg(windows)]\npub mod microgalia;\n"),
+    ])
+    qs_old = 'exe.contains("-qs-") || exe.contains("-qs.exe") || exe.contains("_qs.exe")'
+    qs_new = qs_old + ' || exe.contains("-rapido")'
+    patch("src/core_main.rs", [
+        (qs_old, qs_new),
+        ("""        i += 1;
+    }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if args.is_empty() {""", """        i += 1;
+    }
+    #[cfg(windows)]
+    if crate::microgalia::gestionar(&args) {
+        return None;
+    }
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if args.is_empty() {"""),
+        # Instalado en modo "equipo": ventana estrecha de solo ID y contrasena.
+        ("""                || (!click_setup && crate::platform::is_elevated(None).unwrap_or(false)));
+""", """                || (!click_setup && crate::platform::is_elevated(None).unwrap_or(false)));
+        if crate::microgalia::modo_instalado() == "equipo" {
+            config::HARD_SETTINGS
+                .write()
+                .unwrap()
+                .insert("conn-type".to_owned(), "incoming".to_owned());
+        }
+"""),
+    ])
+    patch("libs/portable/src/main.rs", [
+        (qs_old, qs_new),
+        ("    cmd.env(APPNAME_RUNTIME_ENV_KEY, exe_name);\n",
+         "    cmd.env(APPNAME_RUNTIME_ENV_KEY, exe_name);\n"
+         "    // Microgalia: ruta del ejecutable original, para leer la configuracion incluida.\n"
+         "    cmd.env(\"MICROGALIA_EXE\", &exe);\n"),
+    ])
+    # Contrasena de configuracion: minimo 8 caracteres (RustDesk: 4).
+    patch("src/ipc.rs", [
+        ("    let min_len = 4;\n    let max_len = crate::ui_interface::max_encrypt_len();",
+         "    let min_len = 8;\n    let max_len = crate::ui_interface::max_encrypt_len();"),
+    ])
+    home = "flutter/lib/desktop/pages/desktop_home_page.dart"
+    patch(home, [
+        ("    if (isWindows && !bind.isDisableInstallation()) {\n      if (!bind.mainIsInstalled()) {",
+         "    if (isWindows && !bind.isDisableInstallation() && !bind.isIncomingOnly()) {\n      if (!bind.mainIsInstalled()) {"),
+        ("                        buildPopupMenu(context)\n",
+         "                        if (!microgaliaRapido()) buildPopupMenu(context)\n"),
+        ("                      if (!bind.isDisableSettings())\n                        InkWell(\n                          child: Tooltip(\n                            message: translate('Change Password'),",
+         "                      if (!bind.isDisableSettings() && !microgaliaRapido())\n                        InkWell(\n                          child: Tooltip(\n                            message: translate('Change Password'),"),
+    ])
+    path = os.path.join(ROOT, home)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    if "bool microgaliaRapido()" not in text:
+        with open(path, "a", encoding="utf-8", newline="") as f:
+            f.write("\n/// Microgalia: soporte rapido (sin instalar, solo entrante): sin ajustes.\n"
+                    "bool microgaliaRapido() =>\n"
+                    "    bind.isIncomingOnly() && !bind.mainIsInstalled();\n")
+        print("  modificado:", home)
+    patch("flutter/lib/desktop/pages/desktop_tab_page.dart", [
+        ("import 'package:flutter_hbb/common.dart';",
+         "import 'package:flutter_hbb/common.dart';\nimport 'package:flutter_hbb/common/widgets/dialog.dart';"),
+        ("""  static void onAddSetting(
+      {SettingsTabKey initialPage = SettingsTabKey.general}) {
+    try {""", """  static void onAddSetting(
+      {SettingsTabKey initialPage = SettingsTabKey.general}) {
+    // Microgalia: la configuracion pide su contrasena al entrar (estilo Supremo).
+    try {
+      final tc = Get.find<DesktopTabController>();
+      final abierta =
+          tc.state.value.tabs.any((t) => t.key == kTabLabelSettingPage);
+      final clave = bind.mainGetUnlockPin();
+      if (!abierta &&
+          bind.mainIsInstalled() &&
+          clave.isNotEmpty &&
+          !isUnlockPinDisabled()) {
+        checkUnlockPinDialog(clave, () {
+          microgaliaConfigDesbloqueada = true;
+          _abrirAjustes(initialPage);
+        });
+        return;
+      }
+    } catch (e) {
+      debugPrintStack(label: '$e');
+    }
+    _abrirAjustes(initialPage);
+  }
+
+  static void _abrirAjustes(SettingsTabKey initialPage) {
+    try {"""),
+    ])
+    patch("flutter/lib/desktop/pages/desktop_setting_page.dart", [
+        ("class DesktopSettingPage extends StatefulWidget {",
+         "/// Microgalia: true tras introducir la contrasena de configuracion al abrir Ajustes.\n"
+         "bool microgaliaConfigDesbloqueada = false;\n\n"
+         "class DesktopSettingPage extends StatefulWidget {"),
+        ("  bool locked = bind.mainIsInstalled();",
+         "  bool locked = bind.mainIsInstalled() && !microgaliaConfigDesbloqueada;"),
+        ("  bool locked = !isWeb && bind.mainIsInstalled();",
+         "  bool locked =\n      !isWeb && bind.mainIsInstalled() && !microgaliaConfigDesbloqueada;"),
+        ("translate('Unlock with PIN')", "translate('Proteger la configuración con contraseña')"),
+    ])
+    patch("flutter/lib/common/widgets/dialog.dart", [
+        ('title: Text(translate("Set PIN")),',
+         'title: Text(translate("Contraseña de configuración")),'),
+        ("errorText = translate('Wrong PIN');", "errorText = translate('Contraseña incorrecta');"),
+        ("            title: 'PIN',", "            title: 'Contraseña',"),
+    ])
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -316,6 +435,7 @@ def main():
     flutter_ui()
     android()
     macos()
+    modos_v4()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

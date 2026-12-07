@@ -55,3 +55,11 @@ código de la versión** antes de aplicarlos):
 - 06/12/2026 – Límites del relay hbbr: 800 Mb/s por sesión, sin recorte a los 30 min
   (LIMIT_SPEED = 800), 900 Mb/s en total. Al migrar a 10 Gb: 3000 / 3000 / 8000
   (variables en `wrappers\RustDeskWrapper.cs`, recompilar y reiniciar solo hbbr).
+
+## Revision 4 (1.5.3-4)
+- Tres programas: Soporte rapido (`-rapido`, sin instalar, sin boton Instalar ni ajustes),
+  Equipo (instalado, ventana de solo ID y contrasena) y Tecnico (app completa).
+- Equipo y Tecnico se generan por cliente con `microgalia/despliegue/generar_instalador.ps1`:
+  contrasena de acceso y contrasena de configuracion incluidas y cifradas al final del
+  ejecutable (codigo en `microgalia/codigo/microgalia.rs`). Se instalan solos como servicio.
+- Configuracion protegida con contrasena al abrir Ajustes (estilo Supremo), minimo 8 caracteres.

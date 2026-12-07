@@ -2738,11 +2738,11 @@ void changeUnlockPinDialog(String oldPin, Function() callback) {
     }
 
     return CustomAlertDialog(
-      title: Text(translate("Set PIN")),
+      title: Text(translate("Contraseña de configuración")),
       content: Column(
         children: [
           DialogTextField(
-            title: 'PIN',
+            title: 'Contraseña',
             controller: pinController,
             obscureText: true,
             errorText: pinErrorText,
@@ -2775,7 +2775,7 @@ void checkUnlockPinDialog(String correctPin, Function() passCallback) {
       final pin = controller.text.trim();
       if (correctPin != pin) {
         setState(() {
-          errorText = translate('Wrong PIN');
+          errorText = translate('Contraseña incorrecta');
         });
         return;
       }
@@ -2788,7 +2788,7 @@ void checkUnlockPinDialog(String correctPin, Function() passCallback) {
         children: [
           Expanded(
               child: PasswordWidget(
-            title: 'PIN',
+            title: 'Contraseña',
             controller: controller,
             errorText: errorText,
             hintText: '',

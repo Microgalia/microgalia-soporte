@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
@@ -20,6 +21,29 @@ class DesktopTabPage extends StatefulWidget {
 
   static void onAddSetting(
       {SettingsTabKey initialPage = SettingsTabKey.general}) {
+    // Microgalia: la configuracion pide su contrasena al entrar (estilo Supremo).
+    try {
+      final tc = Get.find<DesktopTabController>();
+      final abierta =
+          tc.state.value.tabs.any((t) => t.key == kTabLabelSettingPage);
+      final clave = bind.mainGetUnlockPin();
+      if (!abierta &&
+          bind.mainIsInstalled() &&
+          clave.isNotEmpty &&
+          !isUnlockPinDisabled()) {
+        checkUnlockPinDialog(clave, () {
+          microgaliaConfigDesbloqueada = true;
+          _abrirAjustes(initialPage);
+        });
+        return;
+      }
+    } catch (e) {
+      debugPrintStack(label: '$e');
+    }
+    _abrirAjustes(initialPage);
+  }
+
+  static void _abrirAjustes(SettingsTabKey initialPage) {
     try {
       DesktopTabController tabController = Get.find<DesktopTabController>();
       tabController.add(TabInfo(

@@ -61,6 +61,9 @@ enum SettingsTabKey {
   about,
 }
 
+/// Microgalia: true tras introducir la contrasena de configuracion al abrir Ajustes.
+bool microgaliaConfigDesbloqueada = false;
+
 class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
   static final List<SettingsTabKey> tabKeys = [
@@ -1020,7 +1023,7 @@ class _Safety extends StatefulWidget {
 class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool locked = bind.mainIsInstalled();
+  bool locked = bind.mainIsInstalled() && !microgaliaConfigDesbloqueada;
   final scrollController = ScrollController();
 
   @override
@@ -1784,7 +1787,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                   .marginOnly(right: 5),
               Expanded(
                   child: Text(
-                translate('Unlock with PIN'),
+                translate('Proteger la configuración con contraseña'),
                 style: TextStyle(color: disabledTextColor(context, enabled)),
               ))
             ],
@@ -1808,7 +1811,8 @@ class _Network extends StatefulWidget {
 class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool locked = !isWeb && bind.mainIsInstalled();
+  bool locked =
+      !isWeb && bind.mainIsInstalled() && !microgaliaConfigDesbloqueada;
 
   final scrollController = ScrollController();
 

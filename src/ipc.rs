@@ -1885,7 +1885,7 @@ async fn set_permanent_password_with_ack_async(v: String) -> ResultType<bool> {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn set_unlock_pin(v: String, translate: bool) -> ResultType<()> {
     let v = v.trim().to_owned();
-    let min_len = 4;
+    let min_len = 8;
     let max_len = crate::ui_interface::max_encrypt_len();
     let len = v.chars().count();
     if !v.is_empty() {
