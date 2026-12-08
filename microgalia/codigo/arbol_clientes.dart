@@ -162,6 +162,27 @@ Future<void> mgEliminarRuta(String ruta) async {
   ab.selectedTags.clear();
 }
 
+class _MgArrastre {
+  final String id;
+  final String origen;
+  const _MgArrastre(this.id, this.origen);
+}
+
+// Mueve un equipo: quita la carpeta de origen y pone la de destino.
+// Destino "Sin cliente" = solo se quita la de origen.
+Future<void> mgMoverEquipo(String id, String origen, String destino) async {
+  final ab = gFFI.abModel;
+  final encontrados = ab.currentAbPeers.where((e) => e.id == id).toList();
+  if (encontrados.isEmpty) return;
+  final p = encontrados.first;
+  final nuevas = _mgTags(p).where((t) => t != origen).toList();
+  if (destino != kUntagged && !nuevas.contains(destino)) {
+    if (!ab.currentAbTags.contains(destino)) await ab.addTags([destino]);
+    nuevas.add(destino);
+  }
+  await ab.changeTagForPeers([id], nuevas);
+}
+
 class _MgNodo {
   final String ruta;
   final String nombre;
@@ -427,8 +448,8 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
     return fila;
   }
 
-  Widget _filaEquipo(Peer p, int nivel, bool puedeEscribir) {
-    return _fila(
+  Widget _filaEquipo(Peer p, int nivel, bool puedeEscribir, String origen) {
+    final fila = _fila(
       nivel: nivel,
       icono: Row(mainAxisSize: MainAxisSize.min, children: [
         Container(
@@ -445,6 +466,49 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
       ayuda: '${formatID(p.id)}  ·  doble clic para conectar',
       onDoble: () => connect(context, p.id),
       onMenu: () => _menuEquipo(p, puedeEscribir),
+    );
+    if (!puedeEscribir) return fila;
+    final theme = Theme.of(context);
+    return Draggable<_MgArrastre>(
+      data: _MgArrastre(p.id, origen),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(6),
+        color: theme.colorScheme.primary,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.computer, size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(mgEtiquetaEquipo(p),
+                style: const TextStyle(fontSize: 13, color: Colors.white)),
+          ]),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.4, child: fila),
+      child: fila,
+    );
+  }
+
+  // Carpeta que acepta equipos arrastrados: los mueve desde su carpeta de origen.
+  Widget _destino(String ruta, bool puedeEscribir, Widget fila) {
+    if (!puedeEscribir) return fila;
+    return DragTarget<_MgArrastre>(
+      onWillAcceptWithDetails: (d) => d.data.origen != ruta,
+      onAcceptWithDetails: (d) =>
+          mgMoverEquipo(d.data.id, d.data.origen, ruta),
+      builder: (context, candidatos, rechazados) {
+        if (candidatos.isEmpty) return fila;
+        return Container(
+          decoration: BoxDecoration(
+            border: Border.all(
+                color: Theme.of(context).colorScheme.primary, width: 2),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: fila,
+        );
+      },
     );
   }
 
@@ -473,7 +537,7 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
             .toList();
         if (!cMatch && sedesVis.isEmpty && eqVis.isEmpty) continue;
         final abierto = f.isNotEmpty || _abiertos.contains(c.ruta);
-        filas.add(_fila(
+        filas.add(_destino(c.ruta, puedeEscribir, _fila(
           nivel: 0,
           icono: Icon(abierto ? Icons.folder_open : Icons.folder,
               size: 18, color: ab.getCurrentAbTagColor(c.ruta)),
@@ -487,11 +551,11 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
             _seleccionar(c.ruta);
           },
           onMenu: () => _menuCarpeta(c, true, puedeEscribir),
-        ));
+        )));
         if (!abierto) continue;
         for (final s in sedesVis) {
           final sAbierta = f.isNotEmpty || _abiertos.contains(s.ruta);
-          filas.add(_fila(
+          filas.add(_destino(s.ruta, puedeEscribir, _fila(
             nivel: 1,
             icono: Icon(sAbierta ? Icons.folder_open : Icons.folder,
                 size: 17, color: ab.getCurrentAbTagColor(s.ruta)),
@@ -504,17 +568,17 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
               _seleccionar(s.ruta);
             },
             onMenu: () => _menuCarpeta(s, false, puedeEscribir),
-          ));
+          )));
           if (!sAbierta) continue;
           final sMatch = cMatch || m(s.nombre);
           for (final p in s.equipos) {
             if (sMatch || m(mgEtiquetaEquipo(p)) || m(p.id)) {
-              filas.add(_filaEquipo(p, 2, puedeEscribir));
+              filas.add(_filaEquipo(p, 2, puedeEscribir, s.ruta));
             }
           }
         }
         for (final p in eqVis) {
-          filas.add(_filaEquipo(p, 1, puedeEscribir));
+          filas.add(_filaEquipo(p, 1, puedeEscribir, c.ruta));
         }
       }
 
@@ -525,7 +589,7 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
           sueltos.where((p) => m(mgEtiquetaEquipo(p)) || m(p.id)).toList();
       if (f.isEmpty || sueltosVis.isNotEmpty) {
         final abierto = f.isNotEmpty || _abiertos.contains(kUntagged);
-        filas.add(_fila(
+        filas.add(_destino(kUntagged, puedeEscribir, _fila(
           nivel: 0,
           icono: Icon(abierto ? Icons.folder_open : Icons.folder_outlined,
               size: 18, color: Theme.of(context).hintColor),
@@ -537,10 +601,10 @@ class _MgArbolClientesState extends State<MgArbolClientes> {
             _alternar(kUntagged);
             _seleccionar(kUntagged);
           },
-        ));
+        )));
         if (abierto) {
           for (final p in sueltosVis) {
-            filas.add(_filaEquipo(p, 1, puedeEscribir));
+            filas.add(_filaEquipo(p, 1, puedeEscribir, kUntagged));
           }
         }
       }
