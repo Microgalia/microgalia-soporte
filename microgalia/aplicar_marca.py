@@ -428,6 +428,247 @@ def modos_v4():
     ])
 
 
+def directorio_v5():
+    """Revision 5: Directorio como arbol de carpetas cliente / sede / equipos."""
+    ab = "flutter/lib/common/widgets/address_book.dart"
+    marca = "// ===== Microgalia: arbol de carpetas del Directorio"
+    path = os.path.join(ROOT, ab)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    if marca not in text:
+        with open(os.path.join(ROOT, "microgalia", "codigo", "arbol_clientes.dart"),
+                  "r", encoding="utf-8") as f:
+            extra = f.read()
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text.rstrip("\n") + "\n" + extra)
+        print("  modificado:", ab, "(arbol de carpetas)")
+    patch(ab, [
+        ("import 'dart:math';\n",
+         "import 'dart:async';\nimport 'dart:math';\n\nimport 'package:flutter_hbb/models/peer_model.dart';\n"),
+        # panel izquierdo (escritorio): mas ancho y con el arbol en lugar de las etiquetas
+        ("""              child: Container(
+                width: 200,
+                height: double.infinity,""",
+         """              child: Container(
+                width: 300,
+                height: double.infinity,"""),
+        ("""                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        child: _buildTags(),
+                      ),""",
+         """                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        child: const MgArbolClientes(),
+                      ),"""),
+        # menu: crear carpeta de cliente (un solo nombre, admite espacios)
+        ('getEntry(translate("Add Tag"), abAddTag),',
+         'getEntry(translate("Add Tag"), mgNuevoCliente),'),
+        ("      filterMenuItem(),\n", "      // filterMenuItem(), // Microgalia: no aplica al arbol\n"),
+        # "Anadir equipo aqui" desde el arbol abre este mismo formulario
+        ("  Widget _buildAddressBookLandscape() {\n",
+         "  Widget _buildAddressBookLandscape() {\n    mgAbrirAltaEquipo = addIdToCurrentAb;\n"),
+        # formulario de alta: carpeta propuesta + selector con buscador
+        ("    var selectedTag = List<dynamic>.empty(growable: true).obs;",
+         "    var selectedTag = List<dynamic>.from(mgTomarCarpetaInicial()).obs;"),
+        ("""                if (gFFI.abModel.currentAbTags.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      translate('Tags'),""",
+         """                Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      translate('Tags'),"""),
+        ("""                if (gFFI.abModel.currentAbTags.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      children: tags
+                          .map((e) => AddressBookTag(
+                              name: e,
+                              tags: selectedTag,
+                              onTap: () {
+                                if (selectedTag.contains(e)) {
+                                  selectedTag.remove(e);
+                                } else {
+                                  selectedTag.add(e);
+                                }
+                              },
+                              showActionMenu: false))
+                          .toList(growable: false),
+                    ),
+                  ),""",
+         """                Align(
+                    alignment: Alignment.centerLeft,
+                    child: MgSelectorCarpeta(seleccion: selectedTag),
+                  ),"""),
+    ])
+    patch("flutter/lib/common/widgets/dialog.dart", [
+        ("""            child: Wrap(
+              children: tags
+                  .map((e) => AddressBookTag(
+                      name: e,
+                      tags: selectedTag,
+                      onTap: () {
+                        if (selectedTag.contains(e)) {
+                          selectedTag.remove(e);
+                        } else {
+                          selectedTag.add(e);
+                        }
+                      },
+                      showActionMenu: false))
+                  .toList(growable: false),
+            ),""",
+         """            child: MgSelectorCarpeta(seleccion: selectedTag),"""),
+    ])
+    # filtro: al elegir un cliente se ven tambien los equipos de sus sedes
+    patch("flutter/lib/common/widgets/peers_view.dart", [
+        ("        if (!idents.contains(tag)) {",
+         "        if (!idents.any((i) => i == tag || i.toString().startsWith('$tag/'))) {"),
+        ("        if (idents.contains(tag)) {",
+         "        if (idents.any((i) => i == tag || i.toString().startsWith('$tag/'))) {"),
+    ])
+    patch("src/lang/es.rs", [
+        ('("Tags", "Tags"),', '("Tags", "Carpetas"),'),
+        ('("Add Tag", "Agregar tag"),', '("Add Tag", "Nueva carpeta de cliente"),'),
+        ('("Unselect all tags", "Deseleccionar todos los tags"),',
+         '("Unselect all tags", "Ver todos los equipos"),'),
+        ('("Edit Tag", "Editar tag"),', '("Edit Tag", "Cambiar carpeta"),'),
+        ('("Sort tags", "Ordenar etiquetas"),', '("Sort tags", "Ordenar carpetas"),'),
+        ('("Toggle Tags", "Alternar Etiquetas"),', '("Toggle Tags", "Mostrar u ocultar carpetas"),'),
+        ('("Untagged", "Sin itiquetar"),', '("Untagged", "Sin cliente"),'),
+    ])
+
+
+def columna_v5():
+    """Revision 5: columna izquierda (logo vertical, textos e ID grandes, boton Configuracion)
+    y contrasena de un solo uso de 8 caracteres como minimo."""
+    patch("libs/hbb_common/src/password_security.rs", [
+        ("        6 // default\n", "        8 // Microgalia: minimo 8 caracteres\n"),
+    ])
+    h = "flutter/lib/desktop/pages/desktop_home_page.dart"
+    patch(h, [
+        # logo vertical centrado (isotipo + MICROGALIA + Soporte remoto)
+        ("""      Align(
+        alignment: Alignment.center,
+        child: loadLogo(),
+      ),""",
+         """      Align(
+        alignment: Alignment.center,
+        child: Image.asset(
+            Theme.of(context).brightness == Brightness.dark
+                ? 'assets/logo_vertical_dark.png'
+                : 'assets/logo_vertical.png',
+            width: 150,
+            fit: BoxFit.contain),
+      ).marginOnly(top: 18, bottom: 2),"""),
+        # columna algo mas ancha en la app de tecnico
+        ("        width: isIncomingOnly ? 280.0 : 200.0,",
+         "        width: isIncomingOnly ? 280.0 : 250.0,"),
+        # boton Configuracion abajo (tecnico)
+        ("""                Expanded(child: Container())
+              ],""",
+         """                Expanded(child: Container()),
+                if (!isIncomingOnly &&
+                    !isOutgoingOnly &&
+                    !bind.isDisableSettings())
+                  mgBotonConfiguracion(context),
+              ],"""),
+        # boton Configuracion abajo (equipo instalado; no en soporte rapido)
+        ("""    if (isIncomingOnly) {
+      children.addAll([
+        Divider(),""",
+         """    if (isIncomingOnly) {
+      children.addAll([
+        if (!microgaliaRapido() && !bind.isDisableSettings())
+          mgBotonConfiguracion(context),
+        Divider(),"""),
+        # quitar los tres puntos junto al ID (pasan a ser el boton de abajo)
+        ("                        if (!microgaliaRapido()) buildPopupMenu(context)\n",
+         # se deja comentada (asi el parche v4 sigue viendo su texto y no falla)
+         "//                        if (!microgaliaRapido()) buildPopupMenu(context)\n"),
+        # ID mas grande
+        ("""      margin: const EdgeInsets.only(left: 20, right: 11),
+      height: 57,""",
+         """      margin: const EdgeInsets.only(left: 20, right: 11),
+      height: 72,"""),
+        ("""                        Text(
+                          translate("ID"),
+                          style: TextStyle(
+                              fontSize: 14,""",
+         """                        Text(
+                          translate("ID"),
+                          style: TextStyle(
+                              fontSize: 15,"""),
+        ("""                        style: TextStyle(
+                          fontSize: 22,
+                        ),""",
+         """                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w600,
+                        ),"""),
+        # contrasena mas grande
+        ("""                    translate("One-time Password"),
+                    style: TextStyle(
+                        fontSize: 14, color: textColor?.withOpacity(0.5)),""",
+         """                    translate("One-time Password"),
+                    style: TextStyle(
+                        fontSize: 15, color: textColor?.withOpacity(0.5)),"""),
+        ("                            style: TextStyle(fontSize: 15),\n",
+         "                            style: TextStyle(\n                                fontSize: 22, fontWeight: FontWeight.w600),\n"),
+        # textos de "Tu escritorio" mas grandes
+        ("""                  child: Text(
+                    translate("Your Desktop"),
+                    style: Theme.of(context).textTheme.titleLarge,""",
+         """                  child: Text(
+                    translate("Your Desktop"),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontSize: 21),"""),
+        ("""              translate("desk_tip"),
+              overflow: TextOverflow.clip,
+              style: Theme.of(context).textTheme.bodySmall,""",
+         """              translate("desk_tip"),
+              overflow: TextOverflow.clip,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(fontSize: 14),"""),
+    ])
+    path = os.path.join(ROOT, h)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    if "Widget mgBotonConfiguracion(" not in text:
+        text = text.rstrip("\n") + """
+
+// Microgalia: boton grande de Configuracion al pie de la columna izquierda.
+Widget mgBotonConfiguracion(BuildContext context) {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+    child: SizedBox(
+      width: double.infinity,
+      height: 46,
+      child: OutlinedButton.icon(
+        onPressed: () => DesktopTabPage.onAddSetting(),
+        icon: const Icon(Icons.settings, size: 28),
+        label: const Text('Configuración', style: TextStyle(fontSize: 16)),
+        style: OutlinedButton.styleFrom(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+    ),
+  );
+}
+"""
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        print("  modificado:", h, "(boton Configuracion)")
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -436,6 +677,8 @@ def main():
     android()
     macos()
     modos_v4()
+    directorio_v5()
+    columna_v5()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

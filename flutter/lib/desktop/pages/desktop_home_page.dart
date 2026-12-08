@@ -87,8 +87,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         ),
       Align(
         alignment: Alignment.center,
-        child: loadLogo(),
-      ),
+        child: Image.asset(
+            Theme.of(context).brightness == Brightness.dark
+                ? 'assets/logo_vertical_dark.png'
+                : 'assets/logo_vertical.png',
+            width: 150,
+            fit: BoxFit.contain),
+      ).marginOnly(top: 18, bottom: 2),
       buildTip(context),
       if (!isOutgoingOnly) buildIDBoard(context),
       if (!isOutgoingOnly) buildPasswordBoard(context),
@@ -113,6 +118,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     ];
     if (isIncomingOnly) {
       children.addAll([
+        if (!microgaliaRapido() && !bind.isDisableSettings())
+          mgBotonConfiguracion(context),
         Divider(),
         OnlineStatusWidget(
           onSvcStatusChanged: () {
@@ -129,7 +136,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: isIncomingOnly ? 280.0 : 200.0,
+        width: isIncomingOnly ? 280.0 : 250.0,
         color: Theme.of(context).colorScheme.background,
         child: Stack(
           children: [
@@ -142,7 +149,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     children: children,
                   ),
                 ),
-                Expanded(child: Container())
+                Expanded(child: Container()),
+                if (!isIncomingOnly &&
+                    !isOutgoingOnly &&
+                    !bind.isDisableSettings())
+                  mgBotonConfiguracion(context),
               ],
             ),
             if (isOutgoingOnly)
@@ -189,7 +200,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final model = gFFI.serverModel;
     return Container(
       margin: const EdgeInsets.only(left: 20, right: 11),
-      height: 57,
+      height: 72,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
@@ -213,14 +224,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         Text(
                           translate("ID"),
                           style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 15,
                               color: Theme.of(context)
                                   .textTheme
                                   .titleLarge
                                   ?.color
                                   ?.withOpacity(0.5)),
                         ).marginOnly(top: 5),
-                        if (!microgaliaRapido()) buildPopupMenu(context)
+//                        if (!microgaliaRapido()) buildPopupMenu(context)
                       ],
                     ),
                   ),
@@ -239,7 +250,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           contentPadding: EdgeInsets.only(top: 10, bottom: 10),
                         ),
                         style: TextStyle(
-                          fontSize: 22,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w600,
                         ),
                       ).workaroundFreezeLinuxMint(),
                     ),
@@ -314,7 +326,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   AutoSizeText(
                     translate("One-time Password"),
                     style: TextStyle(
-                        fontSize: 14, color: textColor?.withOpacity(0.5)),
+                        fontSize: 15, color: textColor?.withOpacity(0.5)),
                     maxLines: 1,
                   ),
                   Row(
@@ -336,7 +348,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               contentPadding:
                                   EdgeInsets.only(top: 14, bottom: 10),
                             ),
-                            style: TextStyle(fontSize: 15),
+                            style: TextStyle(
+                                fontSize: 22, fontWeight: FontWeight.w600),
                           ).workaroundFreezeLinuxMint(),
                         ),
                       ),
@@ -402,7 +415,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   alignment: Alignment.centerLeft,
                   child: Text(
                     translate("Your Desktop"),
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontSize: 21),
                   ),
                 ),
             ],
@@ -414,7 +430,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             Text(
               translate("desk_tip"),
               overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(fontSize: 14),
             ),
           if (isOutgoingOnly)
             Text(
@@ -1129,3 +1148,23 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
 /// Microgalia: soporte rapido (sin instalar, solo entrante): sin ajustes.
 bool microgaliaRapido() =>
     bind.isIncomingOnly() && !bind.mainIsInstalled();
+
+// Microgalia: boton grande de Configuracion al pie de la columna izquierda.
+Widget mgBotonConfiguracion(BuildContext context) {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+    child: SizedBox(
+      width: double.infinity,
+      height: 46,
+      child: OutlinedButton.icon(
+        onPressed: () => DesktopTabPage.onAddSetting(),
+        icon: const Icon(Icons.settings, size: 28),
+        label: const Text('Configuración', style: TextStyle(fontSize: 16)),
+        style: OutlinedButton.styleFrom(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+    ),
+  );
+}

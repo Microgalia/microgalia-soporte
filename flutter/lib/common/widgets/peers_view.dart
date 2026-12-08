@@ -538,14 +538,14 @@ class AddressBookPeersView extends BasePeersView {
     }
     if (gFFI.abModel.filterByIntersection.value) {
       for (final tag in selectedNormalTags) {
-        if (!idents.contains(tag)) {
+        if (!idents.any((i) => i == tag || i.toString().startsWith('$tag/'))) {
           return false;
         }
       }
       return true;
     } else {
       for (final tag in selectedNormalTags) {
-        if (idents.contains(tag)) {
+        if (idents.any((i) => i == tag || i.toString().startsWith('$tag/'))) {
           return true;
         }
       }

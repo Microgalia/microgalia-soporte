@@ -2084,21 +2084,7 @@ void editAbTagDialog(
         children: [
           Container(
             padding: const EdgeInsets.symmetric(vertical: 8.0),
-            child: Wrap(
-              children: tags
-                  .map((e) => AddressBookTag(
-                      name: e,
-                      tags: selectedTag,
-                      onTap: () {
-                        if (selectedTag.contains(e)) {
-                          selectedTag.remove(e);
-                        } else {
-                          selectedTag.add(e);
-                        }
-                      },
-                      showActionMenu: false))
-                  .toList(growable: false),
-            ),
+            child: MgSelectorCarpeta(seleccion: selectedTag),
           ),
           // NOT use Offstage to wrap LinearProgressIndicator
           if (isInProgress) const LinearProgressIndicator(),

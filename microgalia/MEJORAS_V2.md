@@ -63,3 +63,13 @@ código de la versión** antes de aplicarlos):
   contrasena de acceso y contrasena de configuracion incluidas y cifradas al final del
   ejecutable (codigo en `microgalia/codigo/microgalia.rs`). Se instalan solos como servicio.
 - Configuracion protegida con contrasena al abrir Ajustes (estilo Supremo), minimo 8 caracteres.
+
+## Revision 5 (1.5.3-5)
+- Directorio como arbol de carpetas Cliente -> Sede -> Equipos (etiquetas "Cliente/Sede"),
+  con buscador, recuentos, doble clic para conectar y "Añadir equipo aqui".
+- Selector de carpeta con buscador al dar de alta un equipo y en "Cambiar carpeta".
+- Renombrar/eliminar carpeta actualiza tambien los equipos (el servidor no lo hace).
+- Textos del menu: "tag" -> "carpeta"; "Sin itiquetar" -> "Sin cliente".
+- Columna izquierda: logo vertical centrado, textos/ID/contrasena mas grandes,
+  boton grande "Configuracion" abajo (tecnico y equipo; no en soporte rapido).
+- Contrasena de un solo uso: minimo 8 caracteres en todas las versiones.

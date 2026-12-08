@@ -89,6 +89,31 @@ def text_logo(mark, height, dark=False):
     return img
 
 
+def stacked_logo(mark, width, dark=False):
+    """Logo vertical para la columna izquierda: isotipo centrado y debajo MICROGALIA."""
+    w = width * 2
+    m = mark.copy()
+    m.thumbnail((int(w * 0.46), int(w * 0.46)), Image.LANCZOS)
+    title = ImageFont.truetype(FONT_BOLD_ITALIC, int(w * 0.135))
+    sub = ImageFont.truetype(FONT_REGULAR, int(w * 0.075))
+    tmp = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    tb = tmp.textbbox((0, 0), "MICROGALIA", font=title)
+    sb = tmp.textbbox((0, 0), "Soporte remoto", font=sub)
+    gap = int(w * 0.05)
+    th, sh = tb[3] - tb[1], sb[3] - sb[1]
+    h = m.height + gap + th + int(w * 0.04) + sh + 4
+    width_px = max(w, tb[2] - tb[0] + 8)
+    img = Image.new("RGBA", (width_px, h), (0, 0, 0, 0))
+    img.alpha_composite(m, ((width_px - m.width) // 2, 0))
+    d = ImageDraw.Draw(img)
+    y = m.height + gap
+    d.text(((width_px - (tb[2] - tb[0])) // 2 - tb[0], y - tb[1]), "MICROGALIA", font=title,
+           fill=(255, 255, 255) if dark else NAVY)
+    y += th + int(w * 0.04)
+    d.text(((width_px - (sb[2] - sb[0])) // 2 - sb[0], y - sb[1]), "Soporte remoto", font=sub, fill=CYAN)
+    return img.crop(img.getbbox())
+
+
 def recolor_dark(mark):
     """Isotipo para tema oscuro: el azul marino pasa a blanco."""
     out = mark.copy()
@@ -133,6 +158,8 @@ def main():
     square(mark, 256, 0.96).save(p("flutter", "assets", "icon.png"))
     text_logo(mark, 120).save(p("flutter", "assets", "logo.png"))
     text_logo(recolor_dark(mark), 120, dark=True).save(p("flutter", "assets", "logo_dark.png"))
+    stacked_logo(mark, 200).save(p("flutter", "assets", "logo_vertical.png"))
+    stacked_logo(recolor_dark(mark), 200, dark=True).save(p("flutter", "assets", "logo_vertical_dark.png"))
 
     # --- Android ---
     dens = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}

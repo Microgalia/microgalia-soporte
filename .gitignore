@@ -67,3 +67,5 @@ flutter/web/
 !flutter/assets/logo_dark.png
 !microgalia/fuente/*.png
 !microgalia/vista_previa_recursos.png
+!flutter/assets/logo_vertical.png
+!flutter/assets/logo_vertical_dark.png
