@@ -1145,6 +1145,80 @@ sc start {app_name}
     ])
 
 
+def revision_v9():
+    """Revision 9: icono blanco en la bandeja, abrir la ventana existente con doble clic,
+    Soporte rapido arranca aunque quedara "servicio detenido" de una instalacion anterior,
+    y la desinstalacion borra la configuracion y las contrasenas de todos los usuarios."""
+    # Bandeja: en Windows se usa tray-icon.ico (circulo blanco), no el logo de la app.
+    patch("src/tray.rs", [
+        ("""        let image = load_icon_from_asset()
+            .unwrap_or(image::load_from_memory(icon).context("Failed to open icon path")?)
+            .into_rgba8();""",
+         """        #[cfg(windows)]
+        let image = image::load_from_memory(icon).context("Failed to open icon path")?;
+        #[cfg(not(windows))]
+        let image = load_icon_from_asset()
+            .unwrap_or(image::load_from_memory(icon).context("Failed to open icon path")?);
+        let image = image.into_rgba8();"""),
+    ])
+    # La ventana se titula "Microgalia Soporte" (con espacio) y el runner la buscaba por el
+    # nombre interno: cada doble clic abria otra copia. Solo para la app instalada.
+    patch("flutter/windows/runner/main.cpp", [
+        ("""  HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
+  if (hwnd != NULL) {""",
+         """  HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
+  if (hwnd == NULL) {
+    wchar_t mg_exe[MAX_PATH] = {0};
+    ::GetModuleFileNameW(NULL, mg_exe, MAX_PATH);
+    if (wcsstr(mg_exe, L"\\\\Program Files") != NULL) {
+      hwnd = ::FindWindowW(getWindowClassName(), L"Microgalia Soporte");
+    }
+  }
+  if (hwnd != NULL) {"""),
+    ])
+    # Soporte rapido: ver mgArrancarServicioSiParado en codigo/microgalia_comun.dart
+    # Soporte rapido (sin instalar): no se registra en el panel (ni equipo ni registros de
+    # conexion). Solo los equipos con acceso desatendido quedan guardados en el servidor.
+    patch("src/hbbs_http/sync.rs", [
+        ("""                if config::option2bool("stop-service", &Config::get_option("stop-service")) {
+                    continue;
+                }
+                let conns = Connection::alive_conns();""",
+         """                if config::option2bool("stop-service", &Config::get_option("stop-service")) {
+                    continue;
+                }
+                #[cfg(windows)]
+                if !crate::platform::is_installed() {
+                    continue;
+                }
+                let conns = Connection::alive_conns();"""),
+    ])
+    patch("src/common.rs", [
+        ("""pub fn get_audit_server(api: String, custom: String, typ: String) -> String {
+    let url = get_api_server(api, custom);""",
+         """pub fn get_audit_server(api: String, custom: String, typ: String) -> String {
+    #[cfg(windows)]
+    if !crate::platform::is_installed() {
+        return "".to_owned();
+    }
+    let url = get_api_server(api, custom);"""),
+    ])
+    # Desinstalar: borrar configuracion (ID, claves, contrasenas, registros) de todos los
+    # usuarios y del servicio. Vale para Windows, para --uninstall y para la orden del panel.
+    patch("src/platform/windows.rs", [
+        ("""Startup\\\\{app_name} Tray.lnk\\"
+    ",
+        before_uninstall=get_before_uninstall(kill_self)?,""",
+         """Startup\\\\{app_name} Tray.lnk\\"
+    rem microgalia-borrar-datos
+    for /d %%U in (\\"%SystemDrive%\\\\Users\\\\*\\") do if exist \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    if exist \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    if exist \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    ",
+        before_uninstall=get_before_uninstall(kill_self)?,"""),
+    ])
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -1158,6 +1232,7 @@ def main():
     pantallas_v6()
     revision_v7()
     revision_v8()
+    revision_v9()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

@@ -1905,6 +1905,10 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
     if exist \"%PUBLIC%\\Desktop\\{app_name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{app_name}.lnk\"
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
+    rem microgalia-borrar-datos
+    for /d %%U in (\"%SystemDrive%\\Users\\*\") do if exist \"%%U\\AppData\\Roaming\\{app_name}\" rd /s /q \"%%U\\AppData\\Roaming\\{app_name}\"
+    if exist \"%WINDIR%\\System32\\config\\systemprofile\\AppData\\Roaming\\{app_name}\" rd /s /q \"%WINDIR%\\System32\\config\\systemprofile\\AppData\\Roaming\\{app_name}\"
+    if exist \"%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\" rd /s /q \"%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\"
     ",
         before_uninstall=get_before_uninstall(kill_self)?,
         uninstall_amyuni_idd=get_uninstall_amyuni_idd(),

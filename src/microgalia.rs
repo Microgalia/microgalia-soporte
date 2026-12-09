@@ -394,6 +394,44 @@ pub fn reiniciar_servicio() {
 /// Desinstalacion desde el Panel de control / Configuracion de Windows: si el equipo tiene
 /// contrasena de configuracion (la del tecnico), se pide antes de desinstalar.
 pub fn confirmar_desinstalacion() -> bool {
+    if !confirmar_pin() {
+        return false;
+    }
+    avisar_baja();
+    true
+}
+
+/// v9: antes de desinstalar un Equipo se avisa al panel (lo envia el servicio, que tiene la
+/// clave del equipo). Se espera la confirmacion hasta 20 s; sin red se desinstala igual.
+const OPCION_BAJA: &str = "microgalia-baja";
+
+fn avisar_baja() {
+    if modo_instalado() != "equipo" {
+        return;
+    }
+    let marca = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default()
+        .to_string();
+    crate::ipc::set_option(OPCION_BAJA, &marca);
+    let Ok(rt) = hbb_common::tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return;
+    };
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        if rt.block_on(crate::ipc::get_option_async(OPCION_BAJA)) == "ok" {
+            log::info!("microgalia: el panel ha registrado la desinstalacion");
+            return;
+        }
+    }
+    log::warn!("microgalia: el panel no confirmo la desinstalacion; se desinstala igualmente");
+}
+
+fn confirmar_pin() -> bool {
     let pin = crate::ipc::get_unlock_pin();
     if pin.is_empty() {
         return true;
@@ -493,7 +531,19 @@ pub fn sincronizar_clave() {
         let _ = hbb_common::sodiumoxide::init();
         let mut espera = 20;
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(espera));
+            for i in 0..espera {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let baja = hbb_common::config::Config::get_option(OPCION_BAJA);
+                if !baja.is_empty() && baja != "ok" && i % 3 == 0 {
+                    match rt.block_on(enviar_baja()) {
+                        Ok(()) => {
+                            log::info!("microgalia: desinstalacion comunicada al panel");
+                            hbb_common::config::Config::set_option(OPCION_BAJA.to_owned(), "ok".to_owned());
+                        }
+                        Err(e) => log::warn!("microgalia: no se pudo avisar de la desinstalacion: {}", e),
+                    }
+                }
+            }
             espera = match rt.block_on(consultar_clave()) {
                 Ok(true) => 5,
                 Ok(false) => 60,
@@ -619,6 +669,36 @@ async fn consultar_clave() -> hbb_common::ResultType<bool> {
         desinstalar_desde_panel();
     }
     Ok(true)
+}
+
+async fn enviar_baja() -> hbb_common::ResultType<()> {
+    use hbb_common::base64::{engine::general_purpose::STANDARD, Engine};
+    use hbb_common::config::Config;
+    use hbb_common::sodiumoxide::crypto::sign;
+    let api = crate::ui_interface::get_api_server();
+    if api.is_empty() {
+        hbb_common::bail!("sin servidor del panel");
+    }
+    let id = Config::get_id();
+    let (sk, pk) = Config::get_key_pair();
+    let Some(sk) = sign::SecretKey::from_slice(&sk) else {
+        hbb_common::bail!("sin clave del equipo");
+    };
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs()
+        .to_string();
+    let pk_b64 = STANDARD.encode(&pk);
+    let msj = ["mgbaja", &id, &pk_b64, &ts].join("|");
+    let firma = STANDARD.encode(sign::sign_detached(msj.as_bytes(), &sk).to_bytes());
+    let cuerpo = serde_json::json!({ "id": id, "pk": pk_b64, "ts": ts, "firma": firma }).to_string();
+    let rsp = crate::post_request(format!("{}/mg/baja", api), cuerpo, "").await?;
+    let v: serde_json::Value = serde_json::from_str(&rsp)?;
+    if v["ok"].as_bool() == Some(true) {
+        Ok(())
+    } else {
+        hbb_common::bail!("respuesta del panel: {}", rsp)
+    }
 }
 
 /// Desinstala la aplicacion sin preguntar (orden firmada del panel). Lo ejecuta el proceso

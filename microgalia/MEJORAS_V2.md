@@ -117,3 +117,9 @@ código de la versión** antes de aplicarlos):
 - Panel unificado: seccion "Equipos de clientes" dentro del panel (iframe de claves.html desde el menu lateral) con
   contrasena de acceso y de configuracion (crear/guardar/cambiar, ver/copiar), bloquear acceso y DESINSTALAR remoto
   (orden firmada mgrsp2; el --server lanza un cmd con los comandos de desinstalacion como SYSTEM). Protocolo mgreq2.
+
+## Revision 9 (1.5.3-9)
+- Bandeja de Windows: icono = res/tray-icon.ico (circulo blanco). Antes cogia flutter/assets/icon.png (logo azul sin fondo, se veia negro).
+- Doble clic en la bandeja / abrir la app: el runner buscaba la ventana por el nombre interno "MicrogaliaSoporte" pero se titula "Microgalia Soporte" y abria otra copia cada vez. Ahora, en la app instalada (Program Files), busca tambien por el titulo visible.
+- Soporte rapido: una desinstalacion deja "stop-service=Y" en la configuracion del usuario y el rapido salia con "El servicio no se esta ejecutando". mgArrancarServicioSiParado tambien actua sin instalar.
+- Desinstalar (Windows, --uninstall y orden del panel): borra %APPDATA%\MicrogaliaSoporte de todos los usuarios y del perfil del servicio (ID, claves, contrasenas, registros). Al reinstalar no quedan contrasenas antiguas. El equipo genera claves nuevas: en el panel saldra el aviso de reinstalado (Olvidar y vuelve a aparecer).

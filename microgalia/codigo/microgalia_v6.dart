@@ -223,7 +223,7 @@ class MgPantallaRapido extends StatelessWidget {
                   .marginOnly(top: 6),
             const Spacer(),
             Row(children: [
-              const Expanded(child: OnlineStatusWidget()),
+              const Expanded(child: MgEstadoRapido()),
               mgTextoVersion(color: sub),
             ]),
           ]),
@@ -864,4 +864,62 @@ void _mgDialogoGuardar(String id, String libreta, Peer? existente,
       onCancel: close,
     );
   });
+}
+
+
+/// v9: estado del Soporte rapido sin hablar de "servicio" (el cliente solo ve si esta
+/// listo). En el rapido no hay servicio de Windows: es la propia aplicacion conectada al
+/// servidor. Si quedo detenida (marca de una desinstalacion anterior) se arranca sola.
+class MgEstadoRapido extends StatefulWidget {
+  const MgEstadoRapido({Key? key}) : super(key: key);
+
+  @override
+  State<MgEstadoRapido> createState() => _MgEstadoRapidoState();
+}
+
+class _MgEstadoRapidoState extends State<MgEstadoRapido> {
+  Timer? _timer;
+  int _estado = 0; // 1 listo, 0 conectando, -1 sin conexion
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = periodic_immediate(const Duration(seconds: 1), _actualizar);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _actualizar() async {
+    if (await mainGetBoolOption(kOptionStopService)) {
+      await start_service(true);
+    }
+    int n = 0;
+    try {
+      final st = jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
+      n = st['status_num'] as int;
+    } catch (_) {}
+    if (mounted && n != _estado) setState(() => _estado = n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _estado == 1
+        ? const Color.fromARGB(255, 50, 190, 166)
+        : (_estado == 0 ? kColorWarn : const Color.fromARGB(255, 224, 79, 95));
+    final texto = _estado == 1
+        ? translate('Ready')
+        : (_estado == 0 ? 'Conectando…' : 'Sin conexión con el servidor');
+    return Row(children: [
+      Container(
+        height: 8,
+        width: 8,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), color: color),
+      ).marginSymmetric(horizontal: 14),
+      Flexible(child: Text(texto, style: const TextStyle(fontSize: 14))),
+    ]);
+  }
 }

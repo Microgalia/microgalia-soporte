@@ -14,7 +14,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 
 /// Version que se muestra en las pantallas y en "Acerca de". Se sube en cada compilacion.
-const String kMgVersion = '1.5.3-8';
+const String kMgVersion = '1.5.3-9';
 
 /// Libreta compartida que se abre por defecto al iniciar sesion.
 const String kMgLibretaCompartida = 'Clientes Microgalia';
@@ -22,10 +22,11 @@ const String kMgLibretaCompartida = 'Clientes Microgalia';
 /// El lapiz junto a la contrasena de un solo uso (se cambia en Configuracion).
 const bool kMgMostrarLapiz = false;
 
-/// Si el servicio se detuvo desde el icono de la bandeja, se vuelve a arrancar al abrir
-/// la aplicacion (Windows pide permiso de administrador para instalar el servicio).
+/// Si el servicio quedo detenido (bandeja o una desinstalacion anterior que deja
+/// "stop-service" en la configuracion), se vuelve a arrancar al abrir la aplicacion.
+/// Tambien en el Soporte rapido sin instalar, que si no se queda sin servicio.
 Future<void> mgArrancarServicioSiParado() async {
-  if (!isWindows || !bind.mainIsInstalled()) return;
+  if (!isWindows) return;
   if (await mainGetBoolOption(kOptionStopService)) {
     await start_service(true);
   }

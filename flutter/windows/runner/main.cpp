@@ -95,6 +95,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // Uri links dispatch
   HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
+  if (hwnd == NULL) {
+    wchar_t mg_exe[MAX_PATH] = {0};
+    ::GetModuleFileNameW(NULL, mg_exe, MAX_PATH);
+    if (wcsstr(mg_exe, L"\\Program Files") != NULL) {
+      hwnd = ::FindWindowW(getWindowClassName(), L"Microgalia Soporte");
+    }
+  }
   if (hwnd != NULL) {
     // Allow multiple flutter instances when being executed by parameters
     // contained in whitelists.
