@@ -13,6 +13,7 @@ import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/pages/microgalia_v6.dart';
+import 'package:flutter_hbb/common/widgets/microgalia_comun.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -380,6 +381,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           ),
                           onHover: (value) => refreshHover.value = value,
                         ).marginOnly(right: 8, top: 4),
+                      if (kMgMostrarLapiz)
                       if (!bind.isDisableSettings() && !microgaliaRapido())
                         InkWell(
                           child: Tooltip(
@@ -1172,6 +1174,13 @@ bool microgaliaRapido() =>
 
 // Microgalia: boton grande de Configuracion al pie de la columna izquierda.
 Widget mgBotonConfiguracion(BuildContext context) {
+  return Column(mainAxisSize: MainAxisSize.min, children: [
+    _mgBotonConfiguracion(context),
+    mgTextoVersion().marginOnly(bottom: 6),
+  ]);
+}
+
+Widget _mgBotonConfiguracion(BuildContext context) {
   return Padding(
     padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
     child: SizedBox(

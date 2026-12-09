@@ -184,6 +184,10 @@ class AbModel {
         if (!listInitialized) {
           listInitialized = true;
           trySetCurrentToLast();
+          // Microgalia: abrir siempre la libreta compartida
+          if (addressbooks.containsKey('Clientes Microgalia')) {
+            await setCurrentName('Clientes Microgalia');
+          }
         }
         if (!addressbooks.containsKey(_currentName.value)) {
           setCurrentName(legacyMode.value

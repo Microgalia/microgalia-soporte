@@ -931,6 +931,54 @@ def _anadir(rel, marca, codigo):
     print("  modificado:", rel, "(anadido)")
 
 
+def revision_v7():
+    """Revision 7: inicio de sesion dentro del Directorio, nombre visible del tecnico con
+    "Cerrar sesion", sin lapiz junto a la contrasena, version visible y libreta compartida
+    por defecto."""
+    import shutil
+    shutil.copyfile(os.path.join(ROOT, "microgalia", "codigo", "microgalia_comun.dart"),
+                    os.path.join(ROOT, "flutter", "lib", "common", "widgets", "microgalia_comun.dart"))
+    imp_comun = "import 'package:flutter_hbb/common/widgets/microgalia_comun.dart';\n"
+    # Directorio: recuadro de inicio de sesion
+    patch("flutter/lib/common/widgets/address_book.dart", [
+        ("import 'login.dart';\n", "import 'login.dart';\n" + imp_comun),
+        ("""          return Center(
+              child: ElevatedButton(
+                  onPressed: loginDialog, child: Text(translate("Login"))));""",
+         """          return const MgLoginDirectorio();"""),
+    ])
+    # Libreta compartida por defecto al arrancar o iniciar sesion
+    patch("flutter/lib/models/ab_model.dart", [
+        ("""          listInitialized = true;
+          trySetCurrentToLast();
+        }""",
+         """          listInitialized = true;
+          trySetCurrentToLast();
+          // Microgalia: abrir siempre la libreta compartida
+          if (addressbooks.containsKey('Clientes Microgalia')) {
+            await setCurrentName('Clientes Microgalia');
+          }
+        }"""),
+    ])
+    imp_v6 = "import 'package:flutter_hbb/desktop/pages/microgalia_v6.dart';\n"
+    h = "flutter/lib/desktop/pages/desktop_home_page.dart"
+    patch(h, [
+        (imp_v6, imp_v6 + imp_comun),
+        # sin lapiz (se anade una condicion delante; el parche v4 sigue viendo su texto)
+        ("                      if (!bind.isDisableSettings() && !microgaliaRapido())\n                        InkWell(",
+         "                      if (kMgMostrarLapiz)\n                      if (!bind.isDisableSettings() && !microgaliaRapido())\n                        InkWell("),
+        # version bajo el boton Configuracion del tecnico
+        ("Widget mgBotonConfiguracion(BuildContext context) {\n  return Padding(",
+         "Widget mgBotonConfiguracion(BuildContext context) {\n  return Column(mainAxisSize: MainAxisSize.min, children: [\n    _mgBotonConfiguracion(context),\n    mgTextoVersion().marginOnly(bottom: 6),\n  ]);\n}\n\nWidget _mgBotonConfiguracion(BuildContext context) {\n  return Padding("),
+    ])
+    # version en "Acerca de"
+    patch("flutter/lib/desktop/pages/desktop_setting_page.dart", [
+        (imp_v6, imp_v6 + imp_comun),
+        ("Text('${translate('Version')}: $version')",
+         "Text('${translate('Version')}: $kMgVersion')"),
+    ])
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -942,6 +990,7 @@ def main():
     directorio_v5()
     columna_v5()
     pantallas_v6()
+    revision_v7()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

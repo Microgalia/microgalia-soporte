@@ -1,4 +1,4 @@
-// Microgalia Soporte - revision 6.
+// Microgalia Soporte - revision 6 (ampliado en la 7).
 // Pantallas propias del Soporte rapido (atendido, estrecho) y del Equipo de mantenimiento
 // (desatendido, ancho), columna del Tecnico, pantalla de Seguridad estilo Supremo,
 // bloqueo de la configuracion por inactividad y "Guardar en el Directorio".
@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/address_book.dart';
+import 'package:flutter_hbb/common/widgets/microgalia_comun.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
@@ -221,6 +222,9 @@ class MgPantallaRapido extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: sub))
                   .marginOnly(top: 6),
             const Spacer(),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: mgTextoVersion(color: sub)),
             const Align(
                 alignment: Alignment.centerRight,
                 child: OnlineStatusWidget()),
@@ -390,6 +394,8 @@ class _MgPantallaEquipoState extends State<MgPantallaEquipo> {
                       : 'Configuración sin proteger',
                   style: TextStyle(
                       fontSize: 13, color: _protegida ? sub : kMgNaranja)),
+              const SizedBox(width: 12),
+              mgTextoVersion(color: sub),
               const Spacer(),
               const SizedBox(width: 260, child: OnlineStatusWidget()),
             ]),
@@ -418,11 +424,48 @@ Widget mgInsigniaTecnico() {
     _mgInsignia('TÉCNICO', kMgMorado, Colors.white, tam: 14),
     const SizedBox(height: 6),
     Obx(() {
-      final u = gFFI.userModel.userName.value;
-      return Text(u.isEmpty ? 'Sin iniciar sesión en el Directorio' : u,
-          style: const TextStyle(fontSize: 14, color: Color(0xFFC8D7EB)));
+      if (!gFFI.userModel.isLogin) {
+        return const Text('Sin iniciar sesión en el Directorio',
+            style: TextStyle(fontSize: 14, color: Color(0xFFC8D7EB)));
+      }
+      final nombre = gFFI.userModel.displayNameOrUserName;
+      return Column(children: [
+        Text(nombre,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFFE8EEF5))),
+        InkWell(
+          onTap: _mgCerrarSesion,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Text('Cerrar sesión',
+                style: TextStyle(
+                    fontSize: 12,
+                    color: kMgCian,
+                    decoration: TextDecoration.underline)),
+          ),
+        ),
+      ]);
     }),
   ]).marginOnly(top: 6, bottom: 8);
+}
+
+void _mgCerrarSesion() {
+  gFFI.dialogManager.show((setState, close, context) => CustomAlertDialog(
+        title: const Text('Cerrar sesión'),
+        content: const Text(
+            'Se cerrará la sesión del Directorio en este equipo. Para volver a ver la libreta tendrás que iniciar sesión de nuevo.'),
+        actions: [
+          dialogButton('Cancelar', onPressed: close, isOutline: true),
+          dialogButton('Cerrar sesión', onPressed: () {
+            close();
+            gFFI.userModel.logOut();
+          }),
+        ],
+        onCancel: close,
+      ));
 }
 
 // ------------------------------------------------------------------ Seguridad

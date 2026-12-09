@@ -89,3 +89,10 @@ código de la versión** antes de aplicarlos):
 - Boton "Guardar en el Directorio" en la sesion remota y aviso al cerrar una sesion con un
   equipo que no esta guardado (el dialogo se abre en la ventana principal).
 - Iconos de Windows: isotipo en circulo blanco con borde azul marino.
+
+## Revision 7 (1.5.3-7)
+- Directorio: recuadro de inicio de sesion propio (Nombre del tecnico, Contrasena, Entrar) con mensajes en espanol.
+- Columna del tecnico: nombre visible del usuario del panel (p. ej. "Kike · Microgalia") y enlace "Cerrar sesion".
+- Sin lapiz junto a la contrasena de un solo uso (kMgMostrarLapiz = false).
+- Version visible "Microgalia Soporte 1.5.3-7" bajo Configuracion, en las pantallas del Soporte rapido y del Equipo, y en Acerca de (kMgVersion en microgalia_comun.dart: subirla en cada compilacion).
+- Al arrancar o iniciar sesion se abre siempre la libreta compartida "Clientes Microgalia".
