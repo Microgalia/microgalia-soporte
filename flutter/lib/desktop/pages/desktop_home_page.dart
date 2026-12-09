@@ -780,6 +780,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     });
     Get.put<RxBool>(svcStopped, tag: 'stop-service');
+    mgArrancarServicioSiParado();
     rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
 
     screenToMap(window_size.Screen screen) => {
@@ -1174,13 +1175,6 @@ bool microgaliaRapido() =>
 
 // Microgalia: boton grande de Configuracion al pie de la columna izquierda.
 Widget mgBotonConfiguracion(BuildContext context) {
-  return Column(mainAxisSize: MainAxisSize.min, children: [
-    _mgBotonConfiguracion(context),
-    mgTextoVersion().marginOnly(bottom: 6),
-  ]);
-}
-
-Widget _mgBotonConfiguracion(BuildContext context) {
   return Padding(
     padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
     child: SizedBox(

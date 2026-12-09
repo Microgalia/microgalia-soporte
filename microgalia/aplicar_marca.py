@@ -932,8 +932,8 @@ def _anadir(rel, marca, codigo):
 
 
 def revision_v7():
-    """Revision 7: inicio de sesion dentro del Directorio, nombre visible del tecnico con
-    "Cerrar sesion", sin lapiz junto a la contrasena, version visible y libreta compartida
+    """Revision 7/8: inicio de sesion dentro del Directorio, nombre del tecnico (cerrar sesion
+    en Configuracion > Cuenta), sin lapiz, servicio que se rearranca solo junto a la contrasena, version visible y libreta compartida
     por defecto."""
     import shutil
     shutil.copyfile(os.path.join(ROOT, "microgalia", "codigo", "microgalia_comun.dart"),
@@ -967,15 +967,181 @@ def revision_v7():
         # sin lapiz (se anade una condicion delante; el parche v4 sigue viendo su texto)
         ("                      if (!bind.isDisableSettings() && !microgaliaRapido())\n                        InkWell(",
          "                      if (kMgMostrarLapiz)\n                      if (!bind.isDisableSettings() && !microgaliaRapido())\n                        InkWell("),
-        # version bajo el boton Configuracion del tecnico
-        ("Widget mgBotonConfiguracion(BuildContext context) {\n  return Padding(",
-         "Widget mgBotonConfiguracion(BuildContext context) {\n  return Column(mainAxisSize: MainAxisSize.min, children: [\n    _mgBotonConfiguracion(context),\n    mgTextoVersion().marginOnly(bottom: 6),\n  ]);\n}\n\nWidget _mgBotonConfiguracion(BuildContext context) {\n  return Padding("),
+        # servicio detenido desde la bandeja: se vuelve a arrancar al abrir la aplicacion
+        ("    Get.put<RxBool>(svcStopped, tag: 'stop-service');\n",
+         "    Get.put<RxBool>(svcStopped, tag: 'stop-service');\n    mgArrancarServicioSiParado();\n"),
+    ])
+    # version a la derecha, a la altura del estado "Listo" (tecnico)
+    patch("flutter/lib/desktop/pages/connection_page.dart", [
+        ("import '../../common.dart';\n", "import '../../common.dart';\n" + imp_comun),
+        ("        if (!isOutgoingOnly) OnlineStatusWidget()\n",
+         "        if (!isOutgoingOnly)\n          Row(children: [\n            Expanded(child: OnlineStatusWidget()),\n            mgTextoVersion().marginOnly(right: 16),\n          ])\n"),
+    ])
+    # Nombre que ve el cliente: el servidor del Directorio no envia el nombre visible, asi
+    # que se usa el usuario del tecnico seguido de " · Microgalia" (p. ej. "Kike · Microgalia").
+    patch("src/client.rs", [
+        ("""                            .or_else(|| x.get("name").and_then(|x| x.as_str()))
+                            .map(|x| x.to_owned())""",
+         """                            .map(|x| x.to_owned())
+                            .or_else(|| {
+                                x.get("name")
+                                    .and_then(|x| x.as_str())
+                                    .filter(|x| !x.trim().is_empty())
+                                    .map(|n| format!("{} \\u{b7} Microgalia", n.trim()))
+                            })"""),
     ])
     # version en "Acerca de"
     patch("flutter/lib/desktop/pages/desktop_setting_page.dart", [
         (imp_v6, imp_v6 + imp_comun),
         ("Text('${translate('Version')}: $version')",
          "Text('${translate('Version')}: $kMgVersion')"),
+    ])
+
+
+def revision_v8():
+    """Revision 8: servicio siempre activo (Reiniciar en vez de Detener, vigilancia cada
+    10 s, recuperacion automatica) y contrasena del tecnico para desinstalar."""
+    # bandeja: "Reiniciar servicio" en lugar de "Detener servicio" + vigilancia del servicio
+    patch("src/tray.rs", [
+        ("""        Some(MenuItem::new(translate("Stop service".to_owned()), true, None))""",
+         """        Some(MenuItem::new(
+            if cfg!(windows) {
+                "Reiniciar servicio".to_owned()
+            } else {
+                translate("Stop service".to_owned())
+            },
+            true,
+            None,
+        ))"""),
+        ("""                if event.id == quit_i.id() {
+                    /* failed in windows""",
+         """                if event.id == quit_i.id() && cfg!(windows) {
+                    #[cfg(windows)]
+                    crate::microgalia::reiniciar_servicio();
+                } else if event.id == quit_i.id() {
+                    /* failed in windows"""),
+        ("""    #[cfg(target_os = "linux")]
+    crate::server::check_zombie();
+
+    allow_err!(make_tray());""",
+         """    #[cfg(target_os = "linux")]
+    crate::server::check_zombie();
+
+    #[cfg(windows)]
+    crate::microgalia::vigilar_servicio();
+    allow_err!(make_tray());"""),
+    ])
+    # servicio: reinicio automatico a los 10 s si falla y permiso de inicio/parada para los
+    # usuarios (el icono de la bandeja lo rearranca sin pedir administrador)
+    patch("src/platform/windows.rs", [
+        ("""sc create {app_name} binpath= \\"\\\\\\"{exe}\\\\\\" --service\\" start= auto DisplayName= \\"{app_name} Service\\"
+sc start {app_name}
+""",
+         """sc create {app_name} binpath= \\"\\\\\\"{exe}\\\\\\" --service\\" start= auto DisplayName= \\"{app_name} Service\\"
+sc failure {app_name} reset= 86400 actions= restart/10000/restart/10000/restart/10000
+sc sdset {app_name} D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CCLCSWRPWPLOCRRC;;;AU)
+sc start {app_name}
+"""),
+    ])
+    # Configuracion > General: sin boton "Detener" (solo "Iniciar" si estuviera parado)
+    patch("flutter/lib/desktop/pages/desktop_setting_page.dart", [
+        ("""    final hideStopService =
+        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
+""",
+         """    // Microgalia: el servicio no se puede detener (siempre activo)
+    final hideStopService = true ||
+        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
+"""),
+    ])
+    # Sin acceso directo en Inicio de Windows (se podia desactivar desde ahi): en su lugar el
+    # propio servicio abre el icono de la bandeja al iniciar sesion. Si el acceso directo
+    # existia de una version anterior, se borra.
+    startup = '\\"%PROGRAMDATA%\\\\Microsoft\\\\Windows\\\\Start Menu\\\\Programs\\\\Startup\\\\'
+    borrar = 'if exist ' + startup + '{app_name} Tray.lnk\\" del /f /q ' + startup + '{app_name} Tray.lnk\\"'
+    patch("src/platform/windows.rs", [
+        ('copy /Y \\"{tmp_path}\\\\{app_name} Tray.lnk\\" ' + startup + '\\"', borrar + "\nrem microgalia-sin-inicio-1"),
+        ('copy /Y \\"%RUSTDESK_OUTPUT_DIR%\\\\{app_name} Tray.lnk\\" ' + startup + '\\"', borrar + "\nrem microgalia-sin-inicio-2"),
+    ])
+    patch("src/core_main.rs", [
+        ("""            #[cfg(windows)]
+            crate::privacy_mode::restore_reg_connectivity(true, false);
+""",
+         """            #[cfg(windows)]
+            crate::privacy_mode::restore_reg_connectivity(true, false);
+            // Microgalia: el servicio abre el icono de la bandeja (no hay acceso directo en Inicio)
+            #[cfg(windows)]
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                if !crate::check_process("--tray", false) {
+                    crate::platform::run_as_user(vec!["--tray"]).ok();
+                }
+            });
+            // Microgalia: contrasena permanente gestionada desde el panel (modo Equipo)
+            #[cfg(windows)]
+            crate::microgalia::sincronizar_clave();
+"""),
+    ])
+    # Configuracion: menu seleccionado en azul claro (el marino no se veia) y boton
+    # sol/luna en la cabecera para cambiar entre tema claro y oscuro
+    patch("flutter/lib/desktop/pages/desktop_setting_page.dart", [
+        ("const Color _accentColor = MyTheme.accent;\n",
+         "// Microgalia: azul claro para el menu seleccionado (el azul marino no se ve bien)\n"
+         "Color get _accentColor => MyTheme.currentThemeMode() == ThemeMode.dark\n"
+         "    ? const Color(0xFF8CC0FF)\n"
+         "    : const Color(0xFF2F80ED);\n"),
+        ("""      style: const TextStyle(
+        color: _accentColor,
+        fontSize: _kTitleFontSize,""",
+         """      style: TextStyle(
+        color: _accentColor,
+        fontSize: _kTitleFontSize,"""),
+        ("""            child: settingsText,
+          ).marginOnly(left: 20, top: 10),
+        const Spacer(),
+""",
+         """            child: settingsText,
+          ).marginOnly(left: 20, top: 10),
+        const Spacer(),
+        if (!isWeb)
+          Tooltip(
+            message: MyTheme.currentThemeMode() == ThemeMode.dark
+                ? 'Ver en claro'
+                : 'Ver en oscuro',
+            child: IconButton(
+              icon: Icon(
+                  MyTheme.currentThemeMode() == ThemeMode.dark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  color: _accentColor),
+              onPressed: () async {
+                await MyTheme.changeDarkMode(
+                    MyTheme.currentThemeMode() == ThemeMode.dark
+                        ? ThemeMode.light
+                        : ThemeMode.dark);
+                setState(() {});
+              },
+            ),
+          ).marginOnly(right: 8, top: 10),
+"""),
+    ])
+    # desinstalacion ordenada desde el panel: comandos de desinstalacion accesibles
+    patch("src/platform/windows.rs", [
+        ("pub fn uninstall_me(kill_self: bool) -> ResultType<()> {\n",
+         "/// Microgalia: comandos de desinstalacion (orden del panel, ejecutados como SYSTEM).\n"
+         "pub fn microgalia_comandos_desinstalar() -> ResultType<String> {\n"
+         "    get_uninstall(true, true)\n"
+         "}\n\n"
+         "pub fn uninstall_me(kill_self: bool) -> ResultType<()> {\n"),
+    ])
+    # desinstalar desde Windows: pide la contrasena del tecnico (contrasena de configuracion)
+    patch("src/core_main.rs", [
+        ("""            if args[0] == "--uninstall" {
+                if let Err(err) = platform::uninstall_me(true) {""",
+         """            if args[0] == "--uninstall" {
+                if !crate::microgalia::confirmar_desinstalacion() {
+                    return None;
+                }
+                if let Err(err) = platform::uninstall_me(true) {"""),
     ])
 
 
@@ -991,6 +1157,7 @@ def main():
     columna_v5()
     pantallas_v6()
     revision_v7()
+    revision_v8()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

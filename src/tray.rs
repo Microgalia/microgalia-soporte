@@ -20,6 +20,8 @@ pub fn start_tray() {
     #[cfg(target_os = "linux")]
     crate::server::check_zombie();
 
+    #[cfg(windows)]
+    crate::microgalia::vigilar_servicio();
     allow_err!(make_tray());
 }
 
@@ -70,7 +72,15 @@ fn make_tray() -> hbb_common::ResultType<()> {
     // The tray icon is only shown when the service is running, so we don't need to check
     // the `stop-service` option here.
     let quit_i = if !hide_stop_service {
-        Some(MenuItem::new(translate("Stop service".to_owned()), true, None))
+        Some(MenuItem::new(
+            if cfg!(windows) {
+                "Reiniciar servicio".to_owned()
+            } else {
+                translate("Stop service".to_owned())
+            },
+            true,
+            None,
+        ))
     } else {
         None
     };
@@ -189,7 +199,10 @@ fn make_tray() -> hbb_common::ResultType<()> {
 
         if let Ok(event) = menu_channel.try_recv() {
             if let Some(quit_i) = &quit_i {
-                if event.id == quit_i.id() {
+                if event.id == quit_i.id() && cfg!(windows) {
+                    #[cfg(windows)]
+                    crate::microgalia::reiniciar_servicio();
+                } else if event.id == quit_i.id() {
                     /* failed in windows, seems no permission to check system process
                     if !crate::check_process("--server", false) {
                         *control_flow = ControlFlow::Exit;

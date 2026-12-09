@@ -9,17 +9,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/common/widgets/login.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 
 /// Version que se muestra en las pantallas y en "Acerca de". Se sube en cada compilacion.
-const String kMgVersion = '1.5.3-7';
+const String kMgVersion = '1.5.3-8';
 
 /// Libreta compartida que se abre por defecto al iniciar sesion.
 const String kMgLibretaCompartida = 'Clientes Microgalia';
 
 /// El lapiz junto a la contrasena de un solo uso (se cambia en Configuracion).
 const bool kMgMostrarLapiz = false;
+
+/// Si el servicio se detuvo desde el icono de la bandeja, se vuelve a arrancar al abrir
+/// la aplicacion (Windows pide permiso de administrador para instalar el servicio).
+Future<void> mgArrancarServicioSiParado() async {
+  if (!isWindows || !bind.mainIsInstalled()) return;
+  if (await mainGetBoolOption(kOptionStopService)) {
+    await start_service(true);
+  }
+}
 
 Widget mgTextoVersion({Color? color}) => Text('Microgalia Soporte $kMgVersion',
     style: TextStyle(fontSize: 11, color: color ?? const Color(0xFF8A9BB0)));

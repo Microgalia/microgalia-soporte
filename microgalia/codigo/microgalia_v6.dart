@@ -222,12 +222,10 @@ class MgPantallaRapido extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: sub))
                   .marginOnly(top: 6),
             const Spacer(),
-            Align(
-                alignment: Alignment.centerLeft,
-                child: mgTextoVersion(color: sub)),
-            const Align(
-                alignment: Alignment.centerRight,
-                child: OnlineStatusWidget()),
+            Row(children: [
+              const Expanded(child: OnlineStatusWidget()),
+              mgTextoVersion(color: sub),
+            ]),
           ]),
         );
       }),
@@ -385,19 +383,9 @@ class _MgPantallaEquipoState extends State<MgPantallaEquipo> {
             const Spacer(),
             Row(children: [
               const SizedBox(width: 20),
-              Icon(_protegida ? Icons.lock_outline : Icons.warning_amber_rounded,
-                  size: 16, color: _protegida ? kMgVerde : kMgNaranja),
-              const SizedBox(width: 6),
-              Text(
-                  _protegida
-                      ? 'Configuración protegida  ·  Servicio iniciado con Windows'
-                      : 'Configuración sin proteger',
-                  style: TextStyle(
-                      fontSize: 13, color: _protegida ? sub : kMgNaranja)),
-              const SizedBox(width: 12),
+              const Expanded(child: OnlineStatusWidget()),
               mgTextoVersion(color: sub),
-              const Spacer(),
-              const SizedBox(width: 260, child: OnlineStatusWidget()),
+              const SizedBox(width: 20),
             ]),
           ]),
         );
@@ -428,44 +416,19 @@ Widget mgInsigniaTecnico() {
         return const Text('Sin iniciar sesión en el Directorio',
             style: TextStyle(fontSize: 14, color: Color(0xFFC8D7EB)));
       }
-      final nombre = gFFI.userModel.displayNameOrUserName;
-      return Column(children: [
-        Text(nombre,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFE8EEF5))),
-        InkWell(
-          onTap: _mgCerrarSesion,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: Text('Cerrar sesión',
-                style: TextStyle(
-                    fontSize: 12,
-                    color: kMgCian,
-                    decoration: TextDecoration.underline)),
-          ),
-        ),
-      ]);
+      final dn = gFFI.userModel.displayName.value.trim();
+      final un = gFFI.userModel.userName.value.trim();
+      final nombre = dn.isNotEmpty
+          ? dn
+          : '${un.substring(0, 1).toUpperCase()}${un.substring(1)} · Microgalia';
+      return Text(nombre,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFFE8EEF5)));
     }),
   ]).marginOnly(top: 6, bottom: 8);
-}
-
-void _mgCerrarSesion() {
-  gFFI.dialogManager.show((setState, close, context) => CustomAlertDialog(
-        title: const Text('Cerrar sesión'),
-        content: const Text(
-            'Se cerrará la sesión del Directorio en este equipo. Para volver a ver la libreta tendrás que iniciar sesión de nuevo.'),
-        actions: [
-          dialogButton('Cancelar', onPressed: close, isOutline: true),
-          dialogButton('Cerrar sesión', onPressed: () {
-            close();
-            gFFI.userModel.logOut();
-          }),
-        ],
-        onCancel: close,
-      ));
 }
 
 // ------------------------------------------------------------------ Seguridad

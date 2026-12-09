@@ -255,6 +255,9 @@ pub fn core_main() -> Option<CoreMainAction> {
         {
             use crate::platform;
             if args[0] == "--uninstall" {
+                if !crate::microgalia::confirmar_desinstalacion() {
+                    return None;
+                }
                 if let Err(err) = platform::uninstall_me(true) {
                     log::error!("Failed to uninstall: {}", err);
                 }
@@ -415,6 +418,17 @@ pub fn core_main() -> Option<CoreMainAction> {
             }
             #[cfg(windows)]
             crate::privacy_mode::restore_reg_connectivity(true, false);
+            // Microgalia: el servicio abre el icono de la bandeja (no hay acceso directo en Inicio)
+            #[cfg(windows)]
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                if !crate::check_process("--tray", false) {
+                    crate::platform::run_as_user(vec!["--tray"]).ok();
+                }
+            });
+            // Microgalia: contrasena permanente gestionada desde el panel (modo Equipo)
+            #[cfg(windows)]
+            crate::microgalia::sincronizar_clave();
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             {
                 crate::start_server(true, false);

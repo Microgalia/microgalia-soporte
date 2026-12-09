@@ -203,6 +203,10 @@ fn instalar(d: &Datos) {
     if let Err(e) = std::fs::write(Path::new(&ruta).join(ARCHIVO_MODO), &d.modo) {
         log::error!("microgalia: no se pudo guardar el modo: {}", e);
     }
+    if !d.cliente.is_empty() {
+        // v8: el equipo informa del nombre del cliente al panel de contrasenas
+        let _ = std::fs::write(Path::new(&ruta).join(ARCHIVO_CLIENTE), &d.cliente);
+    }
     let mut avisos = Vec::new();
     if !d.password.is_empty() {
         if reintentar(&exe, &["--password", &d.password], |s| s.contains("Done")).is_none() {
@@ -243,12 +247,55 @@ fn instalar(d: &Datos) {
         equipo,
         id_bonito
     ) };
+    log::info!("microgalia: instalacion terminada, id {}", id);
     if !avisos.is_empty() {
         texto.push_str("\n\nATENCION:\n");
         texto.push_str(&avisos.join("\n"));
+        mensaje(&texto, true);
+        return;
     }
-    log::info!("microgalia: instalacion terminada, id {}", id);
-    mensaje(&texto, !avisos.is_empty());
+    // v8: sin ventana intermedia. Se cierra el Soporte rapido (si la instalacion se lanzo
+    // desde su boton) y se abre directamente la aplicacion instalada.
+    cerrar_otras_instancias(&exe);
+    abrir_aplicacion(&exe);
+}
+
+/// Cierra las otras copias del ejecutable desde el que se instala (p. ej. la ventana del
+/// Soporte rapido), salvo que se llame igual que la aplicacion instalada.
+fn cerrar_otras_instancias(instalado: &Path) {
+    use std::os::windows::process::CommandExt;
+    let Some(nombre) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
+    else {
+        return;
+    };
+    let nombre_instalado = instalado
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    if nombre.eq_ignore_ascii_case(&nombre_instalado) {
+        return;
+    }
+    let _ = Command::new("taskkill")
+        .args([
+            "/F",
+            "/FI",
+            &format!("IMAGENAME eq {}", nombre),
+            "/FI",
+            &format!("PID ne {}", std::process::id()),
+        ])
+        .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+        .output();
+}
+
+/// Abre la aplicacion instalada con el usuario normal (a traves del Explorador, para que
+/// no herede los permisos de administrador del instalador).
+fn abrir_aplicacion(exe: &Path) {
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    if Command::new("explorer.exe").arg(exe).spawn().is_err() {
+        let _ = Command::new(exe).spawn();
+    }
 }
 
 fn agrupar(id: &str) -> String {
@@ -291,5 +338,323 @@ mod tests {
     fn agrupa_ids() {
         assert_eq!(agrupar("1742911820"), "1 742 911 820");
         assert_eq!(agrupar("522236316"), "522 236 316");
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// v8: servicio siempre activo y desinstalacion protegida con contrasena.
+// ---------------------------------------------------------------------------------------
+
+static REINICIANDO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn sc(args: &[&str]) {
+    use std::os::windows::process::CommandExt;
+    let _ = Command::new("sc.exe")
+        .args(args)
+        .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+        .output();
+}
+
+/// Lo llama el icono de la bandeja: vigila el servicio y, si alguien lo detiene, lo vuelve
+/// a arrancar a los 10 segundos. El servicio se crea con permiso de inicio para los
+/// usuarios (ver `sc sdset` en windows.rs), asi que no hace falta ser administrador.
+pub fn vigilar_servicio() {
+    std::thread::spawn(|| loop {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        if REINICIANDO.load(std::sync::atomic::Ordering::Relaxed) {
+            continue;
+        }
+        if crate::platform::is_installed() && !crate::platform::is_self_service_running() {
+            log::info!("microgalia: el servicio estaba detenido, se vuelve a arrancar");
+            sc(&["start", &crate::get_app_name()]);
+        }
+    });
+}
+
+/// Opcion "Reiniciar servicio" del icono de la bandeja.
+pub fn reiniciar_servicio() {
+    if REINICIANDO.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let app = crate::get_app_name();
+        log::info!("microgalia: reiniciando el servicio");
+        sc(&["stop", &app]);
+        for _ in 0..15 {
+            if !crate::platform::is_self_service_running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+        sc(&["start", &app]);
+        REINICIANDO.store(false, std::sync::atomic::Ordering::Relaxed);
+    });
+}
+
+/// Desinstalacion desde el Panel de control / Configuracion de Windows: si el equipo tiene
+/// contrasena de configuracion (la del tecnico), se pide antes de desinstalar.
+pub fn confirmar_desinstalacion() -> bool {
+    let pin = crate::ipc::get_unlock_pin();
+    if pin.is_empty() {
+        return true;
+    }
+    for intento in 1..=3 {
+        match pedir_contrasena() {
+            None => return false,
+            Some(c) if c == pin => return true,
+            Some(_) if intento < 3 => mensaje("Contrase\u{f1}a incorrecta.", true),
+            Some(_) => {}
+        }
+    }
+    mensaje(
+        "Contrase\u{f1}a incorrecta. Microgalia Soporte no se ha desinstalado.\n\n\
+         Consulte con su t\u{e9}cnico de Microgalia.",
+        true,
+    );
+    false
+}
+
+/// Ventana con campo de contrasena (WinForms a traves de PowerShell). Devuelve None si se
+/// cancela.
+fn pedir_contrasena() -> Option<String> {
+    use hbb_common::base64::{engine::general_purpose::STANDARD, Engine};
+    use std::os::windows::process::CommandExt;
+    let script = "Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$f = New-Object System.Windows.Forms.Form
+$f.Text = 'Microgalia Soporte'
+$f.ClientSize = New-Object System.Drawing.Size(380, 130)
+$f.StartPosition = 'CenterScreen'
+$f.FormBorderStyle = 'FixedDialog'
+$f.MaximizeBox = $false
+$f.MinimizeBox = $false
+$f.TopMost = $true
+$l = New-Object System.Windows.Forms.Label
+$l.Text = 'Para desinstalar Microgalia Soporte introduzca la contrase\u{f1}a del t\u{e9}cnico:'
+$l.SetBounds(14, 14, 352, 34)
+$t = New-Object System.Windows.Forms.TextBox
+$t.UseSystemPasswordChar = $true
+$t.SetBounds(14, 52, 352, 24)
+$ok = New-Object System.Windows.Forms.Button
+$ok.Text = 'Desinstalar'
+$ok.SetBounds(196, 90, 82, 28)
+$ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+$c = New-Object System.Windows.Forms.Button
+$c.Text = 'Cancelar'
+$c.SetBounds(284, 90, 82, 28)
+$c.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+$f.AcceptButton = $ok
+$f.CancelButton = $c
+$f.Controls.AddRange(@($l, $t, $ok, $c))
+$f.Add_Shown({ $f.Activate(); $t.Focus() })
+if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::Out.Write('OK:' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t.Text)))
+}";
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let out = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &STANDARD.encode(utf16),
+        ])
+        .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    let s = String::from_utf8_lossy(&out.stdout);
+    let b64 = s.trim().strip_prefix("OK:")?;
+    String::from_utf8(STANDARD.decode(b64).ok()?).ok()
+}
+
+// ---------------------------------------------------------------------------------------
+// v8: contrasena permanente gestionada desde el panel (servicio LibretaClaves de la VM).
+// El equipo (modo Equipo, proceso --server) pregunta cada minuto si hay una contrasena
+// nueva. La peticion va firmada con la clave del equipo; la respuesta va firmada por el
+// servidor (clave publica abajo) y la contrasena viaja cifrada para una clave efimera.
+// ---------------------------------------------------------------------------------------
+
+const CLAVE_PANEL: &str = "p1GGx5lcdVc/4bG7a4RkRXRIZ7A9G0ycOkIwD4xVbus=";
+const ARCHIVO_CLIENTE: &str = "microgalia_cliente.txt";
+
+pub fn sincronizar_clave() {
+    if modo_instalado() != "equipo" {
+        return;
+    }
+    std::thread::spawn(|| {
+        let Ok(rt) = hbb_common::tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
+        let _ = hbb_common::sodiumoxide::init();
+        let mut espera = 20;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(espera));
+            espera = match rt.block_on(consultar_clave()) {
+                Ok(true) => 5,
+                Ok(false) => 60,
+                Err(e) => {
+                    log::debug!("microgalia: consulta de contrasena: {}", e);
+                    60
+                }
+            };
+        }
+    });
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{:02x}", x)).collect()
+}
+
+fn cliente_instalado() -> String {
+    let (_, ruta, _, _) = crate::platform::windows::get_install_info();
+    std::fs::read_to_string(Path::new(&ruta).join(ARCHIVO_CLIENTE))
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// Devuelve Ok(true) si se ha aplicado algun cambio (para confirmarlo enseguida).
+async fn consultar_clave() -> hbb_common::ResultType<bool> {
+    use hbb_common::base64::{engine::general_purpose::STANDARD, Engine};
+    use hbb_common::config::Config;
+    use hbb_common::sodiumoxide::crypto::{box_, sealedbox, sign};
+
+    let api = crate::ui_interface::get_api_server();
+    if api.is_empty() {
+        return Ok(false);
+    }
+    let id = Config::get_id();
+    let (sk, pk) = Config::get_key_pair();
+    let Some(sk) = sign::SecretKey::from_slice(&sk) else {
+        hbb_common::bail!("sin clave del equipo");
+    };
+    let (eph_pk, eph_sk) = box_::gen_keypair();
+    let (storage, salt) = Config::get_local_permanent_password_storage_and_salt();
+    let huella = if storage.is_empty() {
+        String::new()
+    } else {
+        match hbb_common::config::decode_permanent_password_h1_from_storage(&storage) {
+            Some(h1) => {
+                let mut h = Sha256::new();
+                h.update(h1);
+                h.update(b"microgalia-huella");
+                hex(&h.finalize())
+            }
+            None => "?".to_owned(),
+        }
+    };
+    let pin = Config::get_unlock_pin();
+    let huella_cfg = if pin.is_empty() {
+        String::new()
+    } else {
+        let mut h = Sha256::new();
+        h.update(format!("microgalia-config|{}|{}", id, pin).as_bytes());
+        hex(&h.finalize())
+    };
+    let equipo = std::env::var("COMPUTERNAME").unwrap_or_default();
+    let cliente = cliente_instalado();
+    let version = crate::VERSION.to_owned();
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs()
+        .to_string();
+    let pk_b64 = STANDARD.encode(&pk);
+    let eph_b64 = STANDARD.encode(eph_pk.0);
+    let msj = [
+        "mgreq2", &id, &pk_b64, &eph_b64, &salt, &huella, &huella_cfg, &equipo, &cliente,
+        &version, &ts,
+    ]
+    .join("|");
+    let firma = STANDARD.encode(sign::sign_detached(msj.as_bytes(), &sk).to_bytes());
+    let cuerpo = serde_json::json!({
+        "id": id, "pk": pk_b64, "eph": eph_b64, "salt": salt, "huella": huella,
+        "huella_cfg": huella_cfg, "equipo": equipo, "cliente": cliente, "version": version,
+        "ts": ts, "firma": firma,
+    })
+    .to_string();
+    let rsp = crate::post_request(format!("{}/mg/clave", api), cuerpo, "").await?;
+    let v: serde_json::Value = serde_json::from_str(&rsp)?;
+    if v["aplicar"].as_bool() != Some(true) {
+        return Ok(false);
+    }
+    let acceso = v["acceso"].as_str().unwrap_or("-");
+    let config = v["config"].as_str().unwrap_or("-");
+    let des = v["desinstalar"].as_str().unwrap_or("0");
+    let firma_srv = STANDARD.decode(v["firma"].as_str().unwrap_or_default())?;
+    let firmado = ["mgrsp2", &id, &eph_b64, acceso, config, des].join("|");
+    let pk_srv = sign::PublicKey::from_slice(&STANDARD.decode(CLAVE_PANEL)?)
+        .ok_or_else(|| hbb_common::anyhow::anyhow!("clave del panel"))?;
+    let firma_srv = sign::Signature::from_bytes(&firma_srv)
+        .map_err(|_| hbb_common::anyhow::anyhow!("firma del panel"))?;
+    if !sign::verify_detached(&firma_srv, firmado.as_bytes(), &pk_srv) {
+        hbb_common::bail!("respuesta del panel con firma no valida");
+    }
+    let abrir = |sobre: &str| -> hbb_common::ResultType<String> {
+        let m = sealedbox::open(&STANDARD.decode(sobre)?, &eph_pk, &eph_sk)
+            .map_err(|_| hbb_common::anyhow::anyhow!("no se pudo descifrar"))?;
+        Ok(String::from_utf8(m)?)
+    };
+    if acceso != "-" {
+        let clave = abrir(acceso)?;
+        if Config::set_permanent_password(&clave) {
+            log::info!(
+                "microgalia: contrasena de acceso actualizada desde el panel{}",
+                if clave.is_empty() { " (acceso bloqueado)" } else { "" }
+            );
+        } else {
+            log::error!("microgalia: no se pudo cambiar la contrasena de acceso");
+        }
+    }
+    if config != "-" {
+        let clave = abrir(config)?;
+        Config::set_unlock_pin(&clave);
+        log::info!("microgalia: contrasena de configuracion actualizada desde el panel");
+    }
+    if des == "1" {
+        log::info!("microgalia: desinstalacion ordenada desde el panel");
+        desinstalar_desde_panel();
+    }
+    Ok(true)
+}
+
+/// Desinstala la aplicacion sin preguntar (orden firmada del panel). Lo ejecuta el proceso
+/// --server (SYSTEM): se lanza un cmd independiente porque la desinstalacion detiene el
+/// servicio y cierra este proceso.
+fn desinstalar_desde_panel() {
+    use std::os::windows::process::CommandExt;
+    let cmds = match crate::platform::windows::microgalia_comandos_desinstalar() {
+        Ok(c) => c,
+        Err(e) => {
+            log::error!("microgalia: no se pudo preparar la desinstalacion: {}", e);
+            return;
+        }
+    };
+    let bat = std::env::temp_dir().join("microgalia_desinstalar.cmd");
+    let script = format!(
+        "@echo off\r\nchcp 65001 >nul\r\nping -n 3 127.0.0.1 >nul\r\n{}\r\n(goto) 2>nul & del \"%~f0\"\r\n",
+        cmds.replace('\n', "\r\n")
+    );
+    if let Err(e) = std::fs::write(&bat, script) {
+        log::error!("microgalia: no se pudo escribir {:?}: {}", bat, e);
+        return;
+    }
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    let base = winapi::um::winbase::CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    let lanzar = |flags: u32| {
+        Command::new("cmd.exe")
+            .arg("/c")
+            .arg(&bat)
+            .creation_flags(flags)
+            .spawn()
+    };
+    if lanzar(base | CREATE_BREAKAWAY_FROM_JOB).is_err() {
+        if let Err(e) = lanzar(base) {
+            log::error!("microgalia: no se pudo lanzar la desinstalacion: {}", e);
+        }
     }
 }

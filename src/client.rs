@@ -3812,8 +3812,13 @@ impl LoginConfigHandler {
                             .and_then(|x| x.as_str())
                             .map(|x| x.trim())
                             .filter(|x| !x.is_empty())
-                            .or_else(|| x.get("name").and_then(|x| x.as_str()))
                             .map(|x| x.to_owned())
+                            .or_else(|| {
+                                x.get("name")
+                                    .and_then(|x| x.as_str())
+                                    .filter(|x| !x.trim().is_empty())
+                                    .map(|n| format!("{} \u{b7} Microgalia", n.trim()))
+                            })
                             .unwrap_or_default()
                     })
                     .unwrap_or_default();

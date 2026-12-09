@@ -41,7 +41,10 @@ const double _kRadioLeftMargin = 10;
 const double _kListViewBottomMargin = 15;
 const double _kTitleFontSize = 20;
 const double _kContentFontSize = 15;
-const Color _accentColor = MyTheme.accent;
+// Microgalia: azul claro para el menu seleccionado (el azul marino no se ve bien)
+Color get _accentColor => MyTheme.currentThemeMode() == ThemeMode.dark
+    ? const Color(0xFF8CC0FF)
+    : const Color(0xFF2F80ED);
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
 
@@ -316,7 +319,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     final settingsText = Text(
       translate('Settings'),
       textAlign: TextAlign.left,
-      style: const TextStyle(
+      style: TextStyle(
         color: _accentColor,
         fontSize: _kTitleFontSize,
         fontWeight: FontWeight.w400,
@@ -347,6 +350,26 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
             child: settingsText,
           ).marginOnly(left: 20, top: 10),
         const Spacer(),
+        if (!isWeb)
+          Tooltip(
+            message: MyTheme.currentThemeMode() == ThemeMode.dark
+                ? 'Ver en claro'
+                : 'Ver en oscuro',
+            child: IconButton(
+              icon: Icon(
+                  MyTheme.currentThemeMode() == ThemeMode.dark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  color: _accentColor),
+              onPressed: () async {
+                await MyTheme.changeDarkMode(
+                    MyTheme.currentThemeMode() == ThemeMode.dark
+                        ? ThemeMode.light
+                        : ThemeMode.dark);
+                setState(() {});
+              },
+            ),
+          ).marginOnly(right: 8, top: 10),
       ],
     );
   }
@@ -505,7 +528,8 @@ class _GeneralState extends State<_General> {
       return const Offstage();
     }
 
-    final hideStopService =
+    // Microgalia: el servicio no se puede detener (siempre activo)
+    final hideStopService = true ||
         bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
 
     return Obx(() {

@@ -96,3 +96,24 @@ código de la versión** antes de aplicarlos):
 - Sin lapiz junto a la contrasena de un solo uso (kMgMostrarLapiz = false).
 - Version visible "Microgalia Soporte 1.5.3-7" bajo Configuracion, en las pantallas del Soporte rapido y del Equipo, y en Acerca de (kMgVersion en microgalia_comun.dart: subirla en cada compilacion).
 - Al arrancar o iniciar sesion se abre siempre la libreta compartida "Clientes Microgalia".
+
+## Revision 8 (1.5.3-8)
+- Version a la derecha, a la altura del estado "Listo" (tecnico, soporte rapido y equipo).
+- Equipo: sin el aviso "Configuracion sin proteger".
+- Instalacion sin ventana intermedia: se cierra el Soporte rapido y se abre la aplicacion instalada (solo sale mensaje si hay errores).
+- Cerrar sesion del Directorio solo desde Configuracion > Cuenta (quitado de la columna).
+- Si el servicio se detuvo desde la bandeja, se vuelve a arrancar al abrir la aplicacion.
+- Nombre que ve el cliente: "Kike · Microgalia" (usuario + " · Microgalia"; el servidor no envia el nombre visible).
+- Servicio siempre activo: el icono de la bandeja ofrece "Reiniciar servicio" (no "Detener"); si el servicio se detiene, se vuelve a arrancar a los 10 s (vigilancia desde la bandeja + recuperacion de Windows). Sin boton "Detener" en Configuracion.
+- Desinstalar desde Windows pide la contrasena del tecnico (contrasena de configuracion); 3 intentos. Sin contrasena configurada no pide nada.
+- Sin acceso directo en "Inicio" de Windows (se borra el de versiones anteriores): el servicio abre el icono de la bandeja al iniciar sesion.
+- Configuracion: menu seleccionado en azul claro y boton sol/luna en la cabecera para cambiar tema claro/oscuro.
+- Contrasena permanente gestionada desde el panel (pagina "Contrasenas de equipos", servicio LibretaClaves en la VM,
+  fuente en VM_libreta/claves). El equipo consulta cada minuto (proceso --server, solo modo Equipo); peticion firmada
+  con la clave Ed25519 del equipo (TOFU), respuesta firmada por el panel (CLAVE_PANEL en microgalia.rs) y contrasena
+  cifrada con crypto_box_seal. El equipo envia una huella sha256(h1||"microgalia-huella") para que el panel sepa si
+  coincide; reconoce las contrasenas de los instaladores generados (conocidas.json). Al instalar con cliente se guarda
+  microgalia_cliente.txt para que el panel muestre el nombre.
+- Panel unificado: seccion "Equipos de clientes" dentro del panel (iframe de claves.html desde el menu lateral) con
+  contrasena de acceso y de configuracion (crear/guardar/cambiar, ver/copiar), bloquear acceso y DESINSTALAR remoto
+  (orden firmada mgrsp2; el --server lanza un cmd con los comandos de desinstalacion como SYSTEM). Protocolo mgreq2.
