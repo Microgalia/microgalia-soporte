@@ -57,6 +57,20 @@ def square(mark, size, scale=1.0, bg=None, radius=0, circle=False):
     return canvas.resize((size, size), Image.LANCZOS)
 
 
+def circle_icon(mark, size):
+    """v6: isotipo dentro de un circulo blanco con borde azul marino (como Supremo).
+    Se distingue en la barra de tareas clara y oscura."""
+    big = size * 4
+    c = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(c)
+    w = max(4, big // 22)
+    d.ellipse((w // 2, w // 2, big - 1 - w // 2, big - 1 - w // 2),
+              fill=(255, 255, 255, 255), outline=(13, 43, 82, 255), width=w)
+    m = square(mark, int(big * 0.64), 0.98)
+    c.alpha_composite(m, ((big - m.width) // 2, (big - m.height) // 2))
+    return c.resize((size, size), Image.LANCZOS)
+
+
 def silhouette(mark, size, scale, color):
     """Version monocroma (para notificaciones Android y bandeja de macOS)."""
     s = square(mark, size, scale)
@@ -133,7 +147,7 @@ def main():
     white = (255, 255, 255, 255)
 
     # --- Iconos de escritorio (transparente, isotipo a sangre) ---
-    full = lambda s: square(mark, s, 0.96)
+    full = lambda s: circle_icon(mark, s)  # v6: circulo blanco
     full(1024).save(p("res", "mac-icon.png"))
     full(512).save(p("res", "icon.png"))
     full(32).save(p("res", "32x32.png"))

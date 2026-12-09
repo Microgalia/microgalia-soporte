@@ -46,6 +46,8 @@ class DesktopTabPage extends StatefulWidget {
   static void _abrirAjustes(SettingsTabKey initialPage) {
     try {
       DesktopTabController tabController = Get.find<DesktopTabController>();
+      // Sin contrasena de configuracion: se abre sin pedir nada (equipo sin proteger).
+      if (bind.mainGetUnlockPin().isEmpty) microgaliaConfigDesbloqueada = true;
       tabController.add(TabInfo(
           key: kTabLabelSettingPage,
           label: kTabLabelSettingPage,

@@ -669,6 +669,268 @@ Widget mgBotonConfiguracion(BuildContext context) {
         print("  modificado:", h, "(boton Configuracion)")
 
 
+def pantallas_v6():
+    """Revision 6: pantallas del Soporte rapido (estrecha) y del Equipo (ancha), boton
+    "Instalar acceso desatendido", columna del Tecnico, Seguridad estilo Supremo, bloqueo
+    de la configuracion al cerrarla y a los 5 minutos, boton "Archivos" y
+    "Guardar en el Directorio" desde la sesion remota."""
+    import shutil
+    shutil.copyfile(os.path.join(ROOT, "microgalia", "codigo", "microgalia_v6.dart"),
+                    os.path.join(ROOT, "flutter", "lib", "desktop", "pages", "microgalia_v6.dart"))
+    imp_tab = "import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';\n"
+    imp_v6 = imp_tab + "import 'package:flutter_hbb/desktop/pages/microgalia_v6.dart';\n"
+    h = "flutter/lib/desktop/pages/desktop_home_page.dart"
+    patch(h, [
+        (imp_tab, imp_v6),
+        ("""    final isIncomingOnly = bind.isIncomingOnly();
+    return _buildBlock(
+        child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        buildLeftPane(context),
+""", """    final isIncomingOnly = bind.isIncomingOnly();
+    if (microgaliaRapido()) {
+      return _buildBlock(child: const MgPantallaRapido());
+    }
+    if (microgaliaEquipo()) {
+      return _buildBlock(child: const MgPantallaEquipo());
+    }
+    return _buildBlock(
+        child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        bind.isOutgoingOnly()
+            ? buildLeftPane(context)
+            : mgTemaTecnico(context, buildLeftPane),
+"""),
+        ("""  _updateWindowSize() {
+    RenderObject? renderObject = _childKey.currentContext?.findRenderObject();
+""", """  _updateWindowSize() {
+    final fijo = mgTamanoFijo();
+    if (fijo != null) {
+      if (fijo != imcomingOnlyHomeSize) {
+        imcomingOnlyHomeSize = fijo;
+        windowManager.setSize(getIncomingOnlyHomeSize());
+      }
+      return;
+    }
+    RenderObject? renderObject = _childKey.currentContext?.findRenderObject();
+"""),
+        ("""      buildTip(context),
+      if (!isOutgoingOnly) buildIDBoard(context),
+""", """      if (!isIncomingOnly && !isOutgoingOnly) mgInsigniaTecnico(),
+      if (isIncomingOnly || isOutgoingOnly) buildTip(context),
+      if (!isOutgoingOnly) buildIDBoard(context),
+"""),
+        ("""      if (call.method == kWindowMainWindowOnTop) {
+        windowOnTop(null);
+      } else if (call.method == kWindowRefreshCurrentUser) {""",
+         """      if (call.method == 'mg_guardar_equipo' ||
+          call.method == 'mg_sesion_cerrada') {
+        mgRecibirEquipo(call.method, call.arguments);
+      } else if (call.method == kWindowMainWindowOnTop) {
+        windowOnTop(null);
+      } else if (call.method == kWindowRefreshCurrentUser) {"""),
+    ])
+    sp = "flutter/lib/desktop/pages/desktop_setting_page.dart"
+    patch(sp, [
+        (imp_tab, imp_v6),
+        ("""                password(context),
+                _Card(title: '2FA', children: [tfa()]),""",
+         """                MgSeguridadSupremo(enabled: !locked),
+                _Card(title: '2FA', children: [tfa()]),"""),
+        ("      if (bind.mainIsInstalled() && !isUnlockPinDisabled()) unlockPin()\n",
+         "      // Microgalia: la proteccion se pone en \"Contrasenas y acceso\".\n"
+         "      // if (bind.mainIsInstalled() && !isUnlockPinDisabled()) unlockPin()\n"),
+        ("""    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _videoConnTimer =""", """    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    mgVigilarConfig();
+    _videoConnTimer ="""),
+        ("""    _videoConnTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    Get.delete<PageController>(tag: _kSettingPageControllerTag);""",
+         """    _videoConnTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    mgDejarDeVigilarConfig();
+    Get.delete<PageController>(tag: _kSettingPageControllerTag);"""),
+    ])
+    patch("flutter/lib/desktop/pages/desktop_tab_page.dart", [
+        ("""      DesktopTabController tabController = Get.find<DesktopTabController>();
+      tabController.add(TabInfo(
+          key: kTabLabelSettingPage,""", """      DesktopTabController tabController = Get.find<DesktopTabController>();
+      // Sin contrasena de configuracion: se abre sin pedir nada (equipo sin proteger).
+      if (bind.mainGetUnlockPin().isEmpty) microgaliaConfigDesbloqueada = true;
+      tabController.add(TabInfo(
+          key: kTabLabelSettingPage,"""),
+    ])
+    patch("flutter/lib/common/widgets/dialog.dart", [
+        ("""    return CustomAlertDialog(
+      content: Row(
+        children: [
+          Expanded(
+              child: PasswordWidget(
+            title: 'Contraseña',
+            controller: controller,
+            errorText: errorText,
+            hintText: '',
+          ))
+        ],
+      ).marginOnly(bottom: 12),
+      actions: [
+        dialogButton(translate("Cancel"), onPressed: close, isOutline: true),
+        dialogButton(translate("OK"), onPressed: submit),""",
+         """    return CustomAlertDialog(
+      title: const Text('Requiere la contraseña de acceso'),
+      content: Row(
+        children: [
+          Expanded(
+              child: PasswordWidget(
+            title: 'Insertar la contraseña',
+            controller: controller,
+            errorText: errorText,
+            hintText: '',
+          ))
+        ],
+      ).marginOnly(bottom: 12),
+      actions: [
+        dialogButton(translate("Cancel"), onPressed: close, isOutline: true),
+        dialogButton('Desbloquear', onPressed: submit),"""),
+    ])
+    patch("flutter/lib/desktop/pages/connection_page.dart", [
+        ("""                    child: Text(translate("Connect")),
+                  ),
+                ),
+                const SizedBox(width: 8),
+""", """                    child: Text(translate("Connect")),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 28.0,
+                  child: OutlinedButton.icon(
+                    onPressed: () => onConnect(isFileTransfer: true),
+                    icon: const Icon(Icons.folder_copy_outlined, size: 16),
+                    label: const Text('Archivos'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+"""),
+    ])
+    patch("src/lang/es.rs", [
+        ('("Control Remote Desktop", "Controlar escritorio remoto"),',
+         '("Control Remote Desktop", "Conectar a un equipo"),'),
+    ])
+    m = "flutter/lib/models/model.dart"
+    patch(m, [
+        ("""  void login(String osUsername, String osPassword, SessionID sessionId,
+      String password, bool remember) {
+    bind.sessionLogin(""", """  void login(String osUsername, String osPassword, SessionID sessionId,
+      String password, bool remember) {
+    if (password.isNotEmpty) mgContrasenaSesion[sessionId.toString()] = password;
+    bind.sessionLogin("""),
+    ])
+    _anadir(m, "final Map<String, String> mgContrasenaSesion",
+            "\n// Microgalia v6: contrasena escrita en cada sesion (solo en memoria de la ventana\n"
+            "// remota) para proponerla al guardar el equipo en el Directorio.\n"
+            "final Map<String, String> mgContrasenaSesion = {};\n")
+    rt = "flutter/lib/desktop/widgets/remote_toolbar.dart"
+    patch(rt, [
+        ("import '../../common.dart';\n",
+         "import '../../common.dart';\nimport 'package:flutter_hbb/utils/multi_window_manager.dart';\n"),
+        ("""    final List<Widget> toolbarItems = [];
+    toolbarItems.add(_PinMenu(state: widget.state));""",
+         """    final List<Widget> toolbarItems = [];
+    mgRecordarSesion(widget.id, widget.ffi);
+    toolbarItems.add(_PinMenu(state: widget.state));"""),
+        ("    toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));\n",
+         "    toolbarItems.add(_MgGuardarMenu(id: widget.id, ffi: widget.ffi));\n"
+         "    toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));\n"),
+    ])
+    _anadir(rt, "class _MgGuardarMenu", r"""
+// Microgalia v6: "Guardar en el Directorio" desde la sesion remota. El dialogo se abre
+// en la ventana principal, que es la que tiene cargado el Directorio.
+final Map<String, Map<String, String>> mgDatosSesion = {};
+
+void mgRecordarSesion(String id, FFI ffi) {
+  final h = ffi.ffiModel.pi.hostname;
+  if (h.isEmpty) return; // todavia sin conectar
+  final d = mgDatosSesion.putIfAbsent(id, () => {});
+  d['alias'] = h;
+  final p = mgContrasenaSesion[ffi.sessionId.toString()];
+  if (p != null && p.isNotEmpty) d['password'] = p;
+}
+
+void mgEnviarEquipo(String metodo, String id) {
+  final d = mgDatosSesion[id] ?? {};
+  rustDeskWinManager.call(
+      WindowType.Main,
+      metodo,
+      jsonEncode({
+        'id': id,
+        'alias': d['alias'] ?? '',
+        'password': d['password'] ?? '',
+      }));
+}
+
+/// Al cerrar la sesion: si el equipo no esta en el Directorio, se ofrece guardarlo.
+void mgSesionCerrada(String id) {
+  if (!mgDatosSesion.containsKey(id)) return;
+  mgEnviarEquipo('mg_sesion_cerrada', id);
+  mgDatosSesion.remove(id);
+}
+
+class _MgGuardarMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _MgGuardarMenu({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _IconMenuButton(
+      icon: const SizedBox(
+        width: _ToolbarTheme.buttonSize,
+        height: _ToolbarTheme.buttonSize,
+        child: Center(
+            child: Icon(Icons.star_border, color: Colors.white, size: 20)),
+      ),
+      tooltip: 'Guardar en el Directorio',
+      onPressed: () {
+        mgRecordarSesion(id, ffi);
+        if (!mgDatosSesion.containsKey(id)) {
+          mgDatosSesion[id] = {};
+        }
+        mgEnviarEquipo('mg_guardar_equipo', id);
+      },
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+    );
+  }
+}
+""")
+    patch("flutter/lib/desktop/pages/remote_tab_page.dart", [
+        ("""  void onRemoveId(String id) async {
+    if (tabController.state.value.tabs.isEmpty) {""",
+         """  void onRemoveId(String id) async {
+    mgSesionCerrada(id);
+    if (tabController.state.value.tabs.isEmpty) {"""),
+    ])
+
+
+def _anadir(rel, marca, codigo):
+    """Anade codigo al final del archivo si todavia no contiene la marca."""
+    path = os.path.join(ROOT, rel)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    if marca in text:
+        return
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text.rstrip("\n") + "\n" + codigo)
+    print("  modificado:", rel, "(anadido)")
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -679,6 +941,7 @@ def main():
     modos_v4()
     directorio_v5()
     columna_v5()
+    pantallas_v6()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

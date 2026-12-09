@@ -360,6 +360,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
   }
 
   void onRemoveId(String id) async {
+    mgSesionCerrada(id);
     if (tabController.state.value.tabs.isEmpty) {
       // Keep calling until the window status is hidden.
       //

@@ -2770,11 +2770,12 @@ void checkUnlockPinDialog(String correctPin, Function() passCallback) {
     }
 
     return CustomAlertDialog(
+      title: const Text('Requiere la contraseña de acceso'),
       content: Row(
         children: [
           Expanded(
               child: PasswordWidget(
-            title: 'Contraseña',
+            title: 'Insertar la contraseña',
             controller: controller,
             errorText: errorText,
             hintText: '',
@@ -2783,7 +2784,7 @@ void checkUnlockPinDialog(String correctPin, Function() passCallback) {
       ).marginOnly(bottom: 12),
       actions: [
         dialogButton(translate("Cancel"), onPressed: close, isOutline: true),
-        dialogButton(translate("OK"), onPressed: submit),
+        dialogButton('Desbloquear', onPressed: submit),
       ],
       onSubmit: submit,
       onCancel: close,

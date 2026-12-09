@@ -4361,6 +4361,7 @@ class FFI {
   /// Login with [password], choose if the client should [remember] it.
   void login(String osUsername, String osPassword, SessionID sessionId,
       String password, bool remember) {
+    if (password.isNotEmpty) mgContrasenaSesion[sessionId.toString()] = password;
     bind.sessionLogin(
         sessionId: sessionId,
         osUsername: osUsername,
@@ -4664,3 +4665,7 @@ Future<void> initializeCursorAndCanvas(FFI ffi) async {
 clearWaitingForImage(OverlayDialogManager? dialogManager, SessionID sessionId) {
   dialogManager?.dismissByTag('$sessionId-waiting-for-image');
 }
+
+// Microgalia v6: contrasena escrita en cada sesion (solo en memoria de la ventana
+// remota) para proponerla al guardar el equipo en el Directorio.
+final Map<String, String> mgContrasenaSesion = {};

@@ -18,6 +18,7 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
 import '../../common.dart';
+import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
@@ -803,6 +804,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   Widget _buildToolbar(
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
     final List<Widget> toolbarItems = [];
+    mgRecordarSesion(widget.id, widget.ffi);
     toolbarItems.add(_PinMenu(state: widget.state));
     toolbarItems.add(Obx(() {
       final privacyModeState = PrivacyModeState.find(widget.id);
@@ -851,6 +853,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
+    toolbarItems.add(_MgGuardarMenu(id: widget.id, ffi: widget.ffi));
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
     final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
     // innerAxis: how the toolbar icons themselves flow.
@@ -3817,5 +3820,66 @@ class _MinimizedMonitorSwitchButton extends StatelessWidget {
         ),
       );
     });
+  }
+}
+
+// Microgalia v6: "Guardar en el Directorio" desde la sesion remota. El dialogo se abre
+// en la ventana principal, que es la que tiene cargado el Directorio.
+final Map<String, Map<String, String>> mgDatosSesion = {};
+
+void mgRecordarSesion(String id, FFI ffi) {
+  final h = ffi.ffiModel.pi.hostname;
+  if (h.isEmpty) return; // todavia sin conectar
+  final d = mgDatosSesion.putIfAbsent(id, () => {});
+  d['alias'] = h;
+  final p = mgContrasenaSesion[ffi.sessionId.toString()];
+  if (p != null && p.isNotEmpty) d['password'] = p;
+}
+
+void mgEnviarEquipo(String metodo, String id) {
+  final d = mgDatosSesion[id] ?? {};
+  rustDeskWinManager.call(
+      WindowType.Main,
+      metodo,
+      jsonEncode({
+        'id': id,
+        'alias': d['alias'] ?? '',
+        'password': d['password'] ?? '',
+      }));
+}
+
+/// Al cerrar la sesion: si el equipo no esta en el Directorio, se ofrece guardarlo.
+void mgSesionCerrada(String id) {
+  if (!mgDatosSesion.containsKey(id)) return;
+  mgEnviarEquipo('mg_sesion_cerrada', id);
+  mgDatosSesion.remove(id);
+}
+
+class _MgGuardarMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _MgGuardarMenu({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _IconMenuButton(
+      icon: const SizedBox(
+        width: _ToolbarTheme.buttonSize,
+        height: _ToolbarTheme.buttonSize,
+        child: Center(
+            child: Icon(Icons.star_border, color: Colors.white, size: 20)),
+      ),
+      tooltip: 'Guardar en el Directorio',
+      onPressed: () {
+        mgRecordarSesion(id, ffi);
+        if (!mgDatosSesion.containsKey(id)) {
+          mgDatosSesion[id] = {};
+        }
+        mgEnviarEquipo('mg_guardar_equipo', id);
+      },
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+    );
   }
 }

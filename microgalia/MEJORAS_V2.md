@@ -74,3 +74,18 @@ código de la versión** antes de aplicarlos):
 - Columna izquierda: logo vertical centrado, textos/ID/contrasena mas grandes,
   boton grande "Configuracion" abajo (tecnico y equipo; no en soporte rapido).
 - Contrasena de un solo uso: minimo 8 caracteres en todas las versiones.
+
+## Revision 6 (1.5.3-6)
+- Soporte rapido: pantalla estrecha propia (franja cian, "SOPORTE PUNTUAL", ID y contrasena)
+  con boton "Instalar acceso desatendido" (instala como Equipo sin contrasenas, conserva el ID).
+- Equipo: pantalla ancha propia (cabecera azul marino, "ACCESO DESATENDIDO ACTIVO",
+  Configuracion arriba a la derecha, aviso "Configuracion sin proteger").
+- La plantilla MicrogaliaSoporte-base-*.exe avisa si se ejecuta directamente.
+- Tecnico: columna azul marino con insignia TECNICO y usuario del Directorio; boton "Archivos".
+- Seguridad estilo Supremo: contrasena permanente, fuerza de la temporal (8/10), solicitar
+  autorizacion, proteger la configuracion, boton Guardar.
+- Desbloqueo "Requiere la contrasena de acceso"; se vuelve a bloquear al cerrar Ajustes y a
+  los 5 minutos sin uso.
+- Boton "Guardar en el Directorio" en la sesion remota y aviso al cerrar una sesion con un
+  equipo que no esta guardado (el dialogo se abre en la ventana principal).
+- Iconos de Windows: isotipo en circulo blanco con borde azul marino.

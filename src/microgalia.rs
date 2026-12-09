@@ -21,6 +21,8 @@ use std::process::Command;
 const MAGIC: &[u8; 8] = b"MGCFGv01";
 const SECRETO: &[u8] = b"Microgalia-Soporte/instalador/2026";
 pub const ARG_INSTALAR: &str = "--microgalia-instalar";
+/// Boton "Instalar acceso desatendido" del Soporte rapido (v6).
+pub const ARG_DESATENDIDO: &str = "--microgalia-desatendido";
 const ARCHIVO_MODO: &str = "microgalia_modo.txt";
 
 #[derive(serde_derive::Deserialize, Default, Clone, Debug)]
@@ -87,6 +89,26 @@ pub fn modo_instalado() -> String {
 /// Llamado al principio de core_main. Devuelve true si se ha encargado de la ejecucion
 /// (el proceso debe terminar).
 pub fn gestionar(args: &[String]) -> bool {
+    // v6: el cliente pulsa "Instalar acceso desatendido" en el Soporte rapido.
+    // Se instala como Equipo sin contrasenas: las pone el tecnico desde Configuracion.
+    if args.len() == 1 && args[0] == ARG_DESATENDIDO {
+        if crate::platform::is_elevated(None).unwrap_or(false) {
+            instalar(&Datos {
+                modo: "equipo".to_owned(),
+                ..Default::default()
+            });
+        } else {
+            let yo = std::env::current_exe().unwrap_or_default();
+            match crate::platform::windows::run_uac(&yo.to_string_lossy(), ARG_DESATENDIDO) {
+                Ok(true) => {}
+                _ => mensaje(
+                    "Para instalar el acceso desatendido hay que aceptar el aviso de permisos de administrador.",
+                    true,
+                ),
+            }
+        }
+        return true;
+    }
     // 2.a fase: proceso elevado que hemos lanzado nosotros.
     if args.len() == 2 && args[0] == ARG_INSTALAR {
         match leer(Path::new(&args[1])) {
@@ -102,6 +124,20 @@ pub fn gestionar(args: &[String]) -> bool {
         return false;
     };
     let Some(d) = leer(Path::new(&origen)) else {
+        // v6: la plantilla del generador no se ejecuta directamente.
+        let nombre = Path::new(&origen)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
+        if nombre.contains("-base-") {
+            mensaje(
+                "Este archivo es la plantilla del generador de instaladores.\n\n\
+                 Use 'Generar instalador de EQUIPO.cmd' o 'Generar instalador de TECNICO.cmd' \
+                 para crear el instalador.",
+                true,
+            );
+            return true;
+        }
         return false;
     };
     if !es_modo_instalable(&d) {
@@ -192,14 +228,21 @@ fn instalar(d: &Datos) {
     .unwrap_or_else(|| "(no disponible todavia)".to_owned());
     let id_bonito = agrupar(&id);
     let equipo = std::env::var("COMPUTERNAME").unwrap_or_default();
-    let mut texto = format!(
+    let desatendido = d.password.is_empty() && d.clave_config.is_empty() && d.cliente.is_empty();
+    let mut texto = if desatendido {
+        format!(
+            "Acceso desatendido instalado correctamente.\n\nID:  {}\n\n\
+             Su t\u{e9}cnico de Microgalia terminar\u{e1} la configuraci\u{f3}n.",
+            id_bonito
+        )
+    } else { format!(
         "Microgalia Soporte instalado correctamente.\n\n\
          Cliente:  {}\nEquipo:  {}\nID:  {}\n\n\
          Anota el ID en la libreta de direcciones.",
         if d.cliente.is_empty() { "-" } else { d.cliente.as_str() },
         equipo,
         id_bonito
-    );
+    ) };
     if !avisos.is_empty() {
         texto.push_str("\n\nATENCION:\n");
         texto.push_str(&avisos.join("\n"));
