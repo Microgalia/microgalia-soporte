@@ -138,3 +138,8 @@ código de la versión** antes de aplicarlos):
 - Al volver a la pestana Inicio se cierra la de Configuracion (la proxima vez vuelve a pedir la contrasena).
 - Equipo: el servicio ya no se queda sin contactar el panel si arranca antes de escribirse el archivo de modo (pasaba siempre al instalar). Por eso ningun Equipo real aparecia en el panel y la desinstalacion esperaba 20 s.
 - Desinstalar: la confirmacion del panel se espera como mucho 10 s (sondeo cada 0,5 s).
+
+## Revision 12 (1.5.3-12)
+- Los Tecnicos instalados tambien se registran en el panel (modo "tecnico", sin contrasenas gestionadas) y avisan al desinstalar.
+- Panel > Equipos: los desinstalados (desde Windows o desde el panel) se borran solos de la lista; grupos Clientes / Tecnicos segun el modo.
+- Tras avisar de la desinstalacion el servicio no consulta el panel en 2 minutos; si la desinstalacion se cancela, vuelve a aparecer.

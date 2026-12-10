@@ -86,6 +86,11 @@ pub fn modo_instalado() -> String {
         .unwrap_or_default()
 }
 
+/// v12: los Equipos y los Tecnicos instalados aparecen en el panel y se quitan al desinstalar.
+fn registra_en_panel(modo: &str) -> bool {
+    modo == "equipo" || modo == "tecnico"
+}
+
 /// Llamado al principio de core_main. Devuelve true si se ha encargado de la ejecucion
 /// (el proceso debe terminar).
 pub fn gestionar(args: &[String]) -> bool {
@@ -419,7 +424,7 @@ pub fn confirmar_desinstalacion() -> bool {
 const OPCION_BAJA: &str = "microgalia-baja";
 
 fn avisar_baja() {
-    if modo_instalado() != "equipo" {
+    if !registra_en_panel(&modo_instalado()) {
         return;
     }
     let marca = std::time::SystemTime::now()
@@ -543,8 +548,11 @@ pub fn sincronizar_clave() {
         };
         let _ = hbb_common::sodiumoxide::init();
         let mut espera = 5;
+        // v12: tras avisar de la desinstalacion no se consulta en 2 minutos (si se cancela
+        // la desinstalacion, la siguiente consulta lo vuelve a dar de alta en el panel).
+        let mut baja_enviada: Option<std::time::Instant> = None;
         loop {
-            if modo_instalado() != "equipo" {
+            if !registra_en_panel(&modo_instalado()) {
                 std::thread::sleep(std::time::Duration::from_secs(5));
                 continue;
             }
@@ -555,11 +563,16 @@ pub fn sincronizar_clave() {
                     match rt.block_on(enviar_baja()) {
                         Ok(()) => {
                             log::info!("microgalia: desinstalacion comunicada al panel");
+                            baja_enviada = Some(std::time::Instant::now());
                             hbb_common::config::Config::set_option(OPCION_BAJA.to_owned(), "ok".to_owned());
                         }
                         Err(e) => log::warn!("microgalia: no se pudo avisar de la desinstalacion: {}", e),
                     }
                 }
+            }
+            if baja_enviada.map_or(false, |b| b.elapsed().as_secs() < 120) {
+                espera = 5;
+                continue;
             }
             espera = match rt.block_on(consultar_clave()) {
                 Ok(true) => 5,
@@ -624,6 +637,7 @@ async fn consultar_clave() -> hbb_common::ResultType<bool> {
     };
     let equipo = std::env::var("COMPUTERNAME").unwrap_or_default();
     let cliente = cliente_instalado();
+    let modo = modo_instalado();
     let version = crate::VERSION.to_owned();
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
@@ -640,12 +654,12 @@ async fn consultar_clave() -> hbb_common::ResultType<bool> {
     let cuerpo = serde_json::json!({
         "id": id, "pk": pk_b64, "eph": eph_b64, "salt": salt, "huella": huella,
         "huella_cfg": huella_cfg, "equipo": equipo, "cliente": cliente, "version": version,
-        "ts": ts, "firma": firma,
+        "ts": ts, "firma": firma, "modo": modo,
     })
     .to_string();
     let rsp = crate::post_request(format!("{}/mg/clave", api), cuerpo, "").await?;
     let v: serde_json::Value = serde_json::from_str(&rsp)?;
-    if v["aplicar"].as_bool() != Some(true) {
+    if v["aplicar"].as_bool() != Some(true) || modo != "equipo" {
         return Ok(false);
     }
     let acceso = v["acceso"].as_str().unwrap_or("-");
