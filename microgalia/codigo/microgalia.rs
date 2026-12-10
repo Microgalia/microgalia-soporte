@@ -415,7 +415,7 @@ pub fn confirmar_desinstalacion() -> bool {
 }
 
 /// v9: antes de desinstalar un Equipo se avisa al panel (lo envia el servicio, que tiene la
-/// clave del equipo). Se espera la confirmacion hasta 20 s; sin red se desinstala igual.
+/// clave del equipo). Se espera la confirmacion hasta 10 s; sin red se desinstala igual.
 const OPCION_BAJA: &str = "microgalia-baja";
 
 fn avisar_baja() {
@@ -434,8 +434,9 @@ fn avisar_baja() {
     else {
         return;
     };
+    // Sondeo cada 0,5 s, como mucho 10 s (sin red se desinstala igual).
     for _ in 0..20 {
-        std::thread::sleep(std::time::Duration::from_secs(1));
+        std::thread::sleep(std::time::Duration::from_millis(500));
         if rt.block_on(crate::ipc::get_option_async(OPCION_BAJA)) == "ok" {
             log::info!("microgalia: el panel ha registrado la desinstalacion");
             return;
@@ -531,9 +532,8 @@ const CLAVE_PANEL: &str = "p1GGx5lcdVc/4bG7a4RkRXRIZ7A9G0ycOkIwD4xVbus=";
 const ARCHIVO_CLIENTE: &str = "microgalia_cliente.txt";
 
 pub fn sincronizar_clave() {
-    if modo_instalado() != "equipo" {
-        return;
-    }
+    // v11: el modo se comprueba en cada vuelta. Al instalar, el servicio arranca antes de
+    // que se escriba el archivo de modo y antes se salia para siempre sin contactar el panel.
     std::thread::spawn(|| {
         let Ok(rt) = hbb_common::tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -542,12 +542,16 @@ pub fn sincronizar_clave() {
             return;
         };
         let _ = hbb_common::sodiumoxide::init();
-        let mut espera = 20;
+        let mut espera = 5;
         loop {
+            if modo_instalado() != "equipo" {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                continue;
+            }
             for i in 0..espera {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 let baja = hbb_common::config::Config::get_option(OPCION_BAJA);
-                if !baja.is_empty() && baja != "ok" && i % 3 == 0 {
+                if !baja.is_empty() && baja != "ok" && (i % 3 == 0 || i < 2) {
                     match rt.block_on(enviar_baja()) {
                         Ok(()) => {
                             log::info!("microgalia: desinstalacion comunicada al panel");

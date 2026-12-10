@@ -133,3 +133,8 @@ código de la versión** antes de aplicarlos):
 - Dialogo de desinstalacion: pide "la contrasena de configuracion".
 - Instalar el acceso desatendido desde el rapido durante una sesion: el Tecnico ve "Instalando el acceso desatendido..." y reconecta solo (antes "Cerrado manualmente por el par", sin reintento).
 - Al pasar a desatendido desde el rapido, la contrasena temporal queda como permanente: el tecnico sigue entrando sin el cliente. Se cambia desde el panel.
+
+## Revision 11 (1.5.3-11)
+- Al volver a la pestana Inicio se cierra la de Configuracion (la proxima vez vuelve a pedir la contrasena).
+- Equipo: el servicio ya no se queda sin contactar el panel si arranca antes de escribirse el archivo de modo (pasaba siempre al instalar). Por eso ningun Equipo real aparecia en el panel y la desinstalacion esperaba 20 s.
+- Desinstalar: la confirmacion del panel se espera como mucho 10 s (sondeo cada 0,5 s).

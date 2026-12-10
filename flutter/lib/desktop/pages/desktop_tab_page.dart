@@ -89,6 +89,17 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
         }
       };
     }
+    // microgalia: al volver a Inicio se cierra la pestana de configuracion.
+    if (!bind.isIncomingOnly()) {
+      tabController.onSelected = (key) {
+        if (key != kTabLabelHomePage) return;
+        Future.delayed(const Duration(milliseconds: 150), () {
+          final i = tabController.state.value.tabs
+              .indexWhere((t) => t.key == kTabLabelSettingPage);
+          if (i >= 0) tabController.remove(i);
+        });
+      };
+    }
   }
 
   @override

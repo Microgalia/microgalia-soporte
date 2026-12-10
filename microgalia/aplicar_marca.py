@@ -1324,6 +1324,35 @@ pub fn hide_cm() -> bool {
             misc.set_close_reason("Closed manually by the peer".to_string());"""),
     ])
 
+def revision_v11():
+    """Revision 11: al volver a la pestana Inicio se cierra la de Configuracion (y la
+    proxima vez vuelve a pedir la contrasena de configuracion)."""
+    patch("flutter/lib/desktop/pages/desktop_tab_page.dart", [
+        ("""          windowManager.setSize(getIncomingOnlySettingsSize());
+          setResizable(true);
+        }
+      };
+    }
+  }""",
+         """          windowManager.setSize(getIncomingOnlySettingsSize());
+          setResizable(true);
+        }
+      };
+    }
+    // microgalia: al volver a Inicio se cierra la pestana de configuracion.
+    if (!bind.isIncomingOnly()) {
+      tabController.onSelected = (key) {
+        if (key != kTabLabelHomePage) return;
+        Future.delayed(const Duration(milliseconds: 150), () {
+          final i = tabController.state.value.tabs
+              .indexWhere((t) => t.key == kTabLabelSettingPage);
+          if (i >= 0) tabController.remove(i);
+        });
+      };
+    }
+  }"""),
+    ])
+
 
 def main():
     print("Aplicando marca", DISPLAY)
@@ -1340,6 +1369,7 @@ def main():
     revision_v8()
     revision_v9()
     revision_v10()
+    revision_v11()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")
