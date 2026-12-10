@@ -433,6 +433,8 @@ impl Client {
         (i32, String),
         bool,
     )> {
+        // microgalia: el hbbs OSS no usa el token ni hace el intercambio de claves.
+        let token = "";
         if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {
             bail!("Incoming only mode");
         }
@@ -1458,6 +1460,10 @@ impl Client {
             }
             if connect_timeout < MIN {
                 connect_timeout = MIN;
+            }
+            // microgalia: no esperar 18 s a la conexion directa antes de usar el relay.
+            if connect_timeout > 4000 {
+                connect_timeout = 4000;
             }
         }
         log::info!("peer address: {}, timeout: {}", peer, connect_timeout);

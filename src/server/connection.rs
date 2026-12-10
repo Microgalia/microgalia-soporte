@@ -5345,6 +5345,11 @@ impl Connection {
     // The `reason` should be consistent with `check_if_retry` if not empty
     async fn send_close_reason_no_retry(&mut self, reason: &str) {
         let mut misc = Misc::new();
+        #[cfg(windows)]
+        let reason = match crate::microgalia::motivo_cierre() {
+            Some(r) if reason.is_empty() => r,
+            _ => reason.to_owned(),
+        };
         if reason.is_empty() {
             misc.set_close_reason("Closed manually by the peer".to_string());
         } else {

@@ -123,3 +123,13 @@ código de la versión** antes de aplicarlos):
 - Doble clic en la bandeja / abrir la app: el runner buscaba la ventana por el nombre interno "MicrogaliaSoporte" pero se titula "Microgalia Soporte" y abria otra copia cada vez. Ahora, en la app instalada (Program Files), busca tambien por el titulo visible.
 - Soporte rapido: una desinstalacion deja "stop-service=Y" en la configuracion del usuario y el rapido salia con "El servicio no se esta ejecutando". mgArrancarServicioSiParado tambien actua sin instalar.
 - Desinstalar (Windows, --uninstall y orden del panel): borra %APPDATA%\MicrogaliaSoporte de todos los usuarios y del perfil del servicio (ID, claves, contrasenas, registros). Al reinstalar no quedan contrasenas antiguas. El equipo genera claves nuevas: en el panel saldra el aviso de reinstalado (Olvidar y vuelve a aparecer).
+
+## Revision 10 (1.5.3-10)
+- Tecnico con sesion iniciada en el panel: ya no falla con "Failed to secure tcp" (el hbbs OSS no hace intercambio de claves; no se envia el token al hbbs).
+- La conexion directa espera como mucho 4 s antes de pasar al relay (antes 18 s la primera vez).
+- Sin ventana de conexiones en el equipo del cliente (estilo Supremo); solo aparece si se abre el chat.
+- Minimizar la ventana principal (Tecnico/Equipo instalado) la oculta en la bandeja junto al reloj.
+- Bandeja: un clic abre la aplicacion al momento (se vacia la cola de eventos; antes los de mover el raton retrasaban o perdian el clic).
+- Dialogo de desinstalacion: pide "la contrasena de configuracion".
+- Instalar el acceso desatendido desde el rapido durante una sesion: el Tecnico ve "Instalando el acceso desatendido..." y reconecta solo (antes "Cerrado manualmente por el par", sin reintento).
+- Al pasar a desatendido desde el rapido, la contrasena temporal queda como permanente: el tecnico sigue entrando sin el cliente. Se cambia desde el panel.

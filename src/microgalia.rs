@@ -91,15 +91,28 @@ pub fn modo_instalado() -> String {
 pub fn gestionar(args: &[String]) -> bool {
     // v6: el cliente pulsa "Instalar acceso desatendido" en el Soporte rapido.
     // Se instala como Equipo sin contrasenas: las pone el tecnico desde Configuracion.
-    if args.len() == 1 && args[0] == ARG_DESATENDIDO {
+    // v10: el rapido pasa su contrasena temporal, que queda como permanente: el tecnico que
+    // ya estaba conectado puede volver a entrar sin el cliente. Se cambia desde el panel.
+    if (args.len() == 1 || args.len() == 2) && args[0] == ARG_DESATENDIDO {
+        let temporal = args
+            .get(1)
+            .filter(|c| !c.is_empty() && c.chars().all(|x| x.is_ascii_alphanumeric()))
+            .cloned()
+            .unwrap_or_default();
         if crate::platform::is_elevated(None).unwrap_or(false) {
             instalar(&Datos {
                 modo: "equipo".to_owned(),
+                password: temporal,
                 ..Default::default()
             });
         } else {
             let yo = std::env::current_exe().unwrap_or_default();
-            match crate::platform::windows::run_uac(&yo.to_string_lossy(), ARG_DESATENDIDO) {
+            let argumentos = if temporal.is_empty() {
+                ARG_DESATENDIDO.to_owned()
+            } else {
+                format!("{} {}", ARG_DESATENDIDO, temporal)
+            };
+            match crate::platform::windows::run_uac(&yo.to_string_lossy(), &argumentos) {
                 Ok(true) => {}
                 _ => mensaje(
                     "Para instalar el acceso desatendido hay que aceptar el aviso de permisos de administrador.",
@@ -468,7 +481,7 @@ $f.MaximizeBox = $false
 $f.MinimizeBox = $false
 $f.TopMost = $true
 $l = New-Object System.Windows.Forms.Label
-$l.Text = 'Para desinstalar Microgalia Soporte introduzca la contrase\u{f1}a del t\u{e9}cnico:'
+$l.Text = 'Para desinstalar Microgalia Soporte introduzca la contrase\u{f1}a de configuraci\u{f3}n:'
 $l.SetBounds(14, 14, 352, 34)
 $t = New-Object System.Windows.Forms.TextBox
 $t.UseSystemPasswordChar = $true
@@ -737,4 +750,22 @@ fn desinstalar_desde_panel() {
             log::error!("microgalia: no se pudo lanzar la desinstalacion: {}", e);
         }
     }
+}
+
+
+/// v10: al instalar el acceso desatendido desde Soporte rapido se cierra la sesion del
+/// tecnico. En vez de "Cerrado manualmente por el par" (sin reintento) se envia un motivo
+/// que el Tecnico reintenta solo. El rapido marca la hora en "microgalia-instalando".
+pub fn motivo_cierre() -> Option<String> {
+    let marca = hbb_common::config::Config::get_option("microgalia-instalando")
+        .parse::<u64>()
+        .ok()?;
+    let ahora = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    if ahora.saturating_sub(marca) > 300 {
+        return None;
+    }
+    Some("Instalando el acceso desatendido en el equipo. Se volvera a conectar en unos segundos.".to_owned())
 }

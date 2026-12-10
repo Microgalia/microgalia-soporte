@@ -240,7 +240,8 @@ fn make_tray() -> hbb_common::ResultType<()> {
             }
         }
 
-        if let Ok(_event) = tray_channel.try_recv() {
+        // microgalia: vaciar la cola de eventos de la bandeja en cada vuelta.
+        while let Ok(_event) = tray_channel.try_recv() {
             #[cfg(target_os = "windows")]
             match _event {
                 TrayEvent::Click {
@@ -252,7 +253,7 @@ fn make_tray() -> hbb_common::ResultType<()> {
                         && button_state == tray_icon::MouseButtonState::Up
                     {
                         if last_click.elapsed() < std::time::Duration::from_secs(1) {
-                            return;
+                            continue;
                         }
                         open_func();
                         last_click = std::time::Instant::now();

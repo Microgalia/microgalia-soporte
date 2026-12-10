@@ -389,6 +389,10 @@ class _DesktopTabState extends State<DesktopTab>
     stateGlobal.setMinimized(true);
     stateGlobal.setMaximized(false);
     super.onWindowMinimize();
+    // microgalia: la ventana principal minimizada pasa a la bandeja (junto al reloj).
+    if (isWindows && isMainWindow && bind.mainIsInstalled()) {
+      windowManager.hide();
+    }
   }
 
   @override

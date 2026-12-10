@@ -238,7 +238,13 @@ void mgInstalarDesatendido() {
     submit() async {
       close();
       try {
-        await Process.start(Platform.resolvedExecutable, [kMgArgDesatendido],
+        await bind.mainSetOption(
+            key: 'microgalia-instalando',
+            value: '${DateTime.now().millisecondsSinceEpoch ~/ 1000}');
+        // La contrasena temporal que ya tiene el tecnico sigue valiendo tras instalar.
+        final temporal = await bind.mainGetTemporaryPassword();
+        await Process.start(Platform.resolvedExecutable,
+            [kMgArgDesatendido, if (temporal.isNotEmpty) temporal],
             mode: ProcessStartMode.detached);
         showToast('Instalando el acceso desatendido…');
       } catch (e) {

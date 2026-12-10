@@ -1218,6 +1218,112 @@ def revision_v9():
         before_uninstall=get_before_uninstall(kill_self)?,"""),
     ])
 
+def revision_v10():
+    """Revision 10: el hbbs OSS no hace el intercambio de claves por TCP. Con un tecnico que
+    ha iniciado sesion en el panel (hay access_token) el cliente lo esperaba y fallaba con
+    "Failed to secure tcp: deadline has elapsed". El hbbs OSS ignora el token, asi que no se
+    envia: se conecta igual que sin sesion y el token no viaja sin cifrar."""
+    patch("src/client.rs", [
+        ("""    )> {
+        if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {""",
+         """    )> {
+        // microgalia: el hbbs OSS no usa el token ni hace el intercambio de claves.
+        let token = "";
+        if config::is_incoming_only() && !is_switch_sides_back(conn_type, &interface).await {"""),
+        # La conexion directa entre dos NAT asimetricos esperaba 18 s antes de pasar al
+        # relay. Si va a funcionar lo hace en 1-2 s: se espera como mucho 4 s.
+        ("""            if connect_timeout < MIN {
+                connect_timeout = MIN;
+            }
+        }
+        log::info!("peer address: {}, timeout: {}", peer, connect_timeout);""",
+         """            if connect_timeout < MIN {
+                connect_timeout = MIN;
+            }
+            // microgalia: no esperar 18 s a la conexion directa antes de usar el relay.
+            if connect_timeout > 4000 {
+                connect_timeout = 4000;
+            }
+        }
+        log::info!("peer address: {}, timeout: {}", peer, connect_timeout);"""),
+    ])
+    # Sin ventana de aviso en el equipo del cliente (estilo Supremo): el cliente ya da
+    # acceso al comunicar ID y contrasena. Solo aparece si el tecnico abre el chat.
+    patch("libs/hbb_common/src/password_security.rs", [
+        ("""pub fn hide_cm() -> bool {
+    approve_mode() == ApproveMode::Password""",
+         """#[allow(unreachable_code)]
+pub fn hide_cm() -> bool {
+    // microgalia: nunca se muestra la ventana de conexiones en el equipo controlado.
+    return true;
+    approve_mode() == ApproveMode::Password"""),
+    ])
+    # Al minimizar la ventana principal (instalado: Tecnico o Equipo) se oculta y queda solo
+    # el icono junto al reloj; en la barra de tareas solo quedan las conexiones remotas.
+    patch("flutter/lib/desktop/widgets/tabbar_widget.dart", [
+        ("""  void onWindowMinimize() {
+    stateGlobal.setMinimized(true);
+    stateGlobal.setMaximized(false);
+    super.onWindowMinimize();
+  }""",
+         """  void onWindowMinimize() {
+    stateGlobal.setMinimized(true);
+    stateGlobal.setMaximized(false);
+    super.onWindowMinimize();
+    // microgalia: la ventana principal minimizada pasa a la bandeja (junto al reloj).
+    if (isWindows && isMainWindow && bind.mainIsInstalled()) {
+      windowManager.hide();
+    }
+  }"""),
+    ])
+    # Bandeja: se leia un solo evento por vuelta (cada 100 ms) y los de mover el raton sobre
+    # el icono retrasaban o perdian el clic. Se vacia la cola entera: un clic abre al momento.
+    patch("src/tray.rs", [
+        ("""        if let Ok(_event) = tray_channel.try_recv() {
+            #[cfg(target_os = "windows")]
+            match _event {
+                TrayEvent::Click {
+                    button,
+                    button_state,
+                    ..
+                } => {
+                    if button == tray_icon::MouseButton::Left
+                        && button_state == tray_icon::MouseButtonState::Up
+                    {
+                        if last_click.elapsed() < std::time::Duration::from_secs(1) {
+                            return;
+                        }""",
+         """        // microgalia: vaciar la cola de eventos de la bandeja en cada vuelta.
+        while let Ok(_event) = tray_channel.try_recv() {
+            #[cfg(target_os = "windows")]
+            match _event {
+                TrayEvent::Click {
+                    button,
+                    button_state,
+                    ..
+                } => {
+                    if button == tray_icon::MouseButton::Left
+                        && button_state == tray_icon::MouseButtonState::Up
+                    {
+                        if last_click.elapsed() < std::time::Duration::from_secs(1) {
+                            continue;
+                        }"""),
+    ])
+    # Instalar el acceso desatendido desde el rapido cierra la sesion: el Tecnico reintenta.
+    patch("src/server/connection.rs", [
+        ("""        let mut misc = Misc::new();
+        if reason.is_empty() {
+            misc.set_close_reason("Closed manually by the peer".to_string());""",
+         """        let mut misc = Misc::new();
+        #[cfg(windows)]
+        let reason = match crate::microgalia::motivo_cierre() {
+            Some(r) if reason.is_empty() => r,
+            _ => reason.to_owned(),
+        };
+        if reason.is_empty() {
+            misc.set_close_reason("Closed manually by the peer".to_string());"""),
+    ])
+
 
 def main():
     print("Aplicando marca", DISPLAY)
@@ -1233,6 +1339,7 @@ def main():
     revision_v7()
     revision_v8()
     revision_v9()
+    revision_v10()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

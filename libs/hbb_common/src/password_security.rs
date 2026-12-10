@@ -85,7 +85,10 @@ pub fn approve_mode() -> ApproveMode {
     }
 }
 
+#[allow(unreachable_code)]
 pub fn hide_cm() -> bool {
+    // microgalia: nunca se muestra la ventana de conexiones en el equipo controlado.
+    return true;
     approve_mode() == ApproveMode::Password
         && verification_method() == VerificationMethod::OnlyUsePermanentPassword
         && crate::config::option2bool("allow-hide-cm", &Config::get_option("allow-hide-cm"))
