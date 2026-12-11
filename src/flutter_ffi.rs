@@ -2231,6 +2231,17 @@ pub fn main_set_unlock_pin(pin: String) -> SyncReturn<String> {
     SyncReturn(set_unlock_pin(pin))
 }
 
+// microgalia: contrasenas guardadas en la configuracion, cifradas para el panel.
+pub fn main_microgalia_informar(acceso: String, config: String) -> SyncReturn<bool> {
+    #[cfg(windows)]
+    return SyncReturn(crate::microgalia::informar_claves(&acceso, &config));
+    #[cfg(not(windows))]
+    {
+        let _ = (acceso, config);
+        SyncReturn(false)
+    }
+}
+
 pub fn main_check_mouse_time() {
     check_mouse_time();
 }

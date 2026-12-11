@@ -143,3 +143,19 @@ código de la versión** antes de aplicarlos):
 - Los Tecnicos instalados tambien se registran en el panel (modo "tecnico", sin contrasenas gestionadas) y avisan al desinstalar.
 - Panel > Equipos: los desinstalados (desde Windows o desde el panel) se borran solos de la lista; grupos Clientes / Tecnicos segun el modo.
 - Tras avisar de la desinstalacion el servicio no consulta el panel en 2 minutos; si la desinstalacion se cancela, vuelve a aparecer.
+
+## Revision 13 (1.5.3-13)
+- Configuracion: botones "Salir" (no guarda nada) y "Guardar" al pie de la columna izquierda; los dos vuelven a Inicio y cierran la pestana.
+- Sesion remota: boton "Instalar acceso desatendido" en la barra del Tecnico cuando el equipo remoto es un Soporte rapido (Windows sin instalar). Manda una orden (mensaje de chat especial que no se muestra); el rapido instala con su contrasena temporal y el Tecnico reconecta solo. Durante la sesion la ventana del rapido queda oscurecida y no se podia pulsar su boton.
+- Instalar desatendido conserva el ID aunque Windows eleve con otra cuenta de administrador: el proceso elevado recibe la ruta de la configuracion del usuario del rapido y la usa para la instalacion.
+- Soporte rapido: al entrar el tecnico se piden los permisos elevados (servicio portable, como "Solicitar elevacion"); el cliente acepta una vez y quedan puestos mientras el rapido este abierto. El tecnico ve y acepta los avisos de Windows.
+- Soporte rapido: RustDesk cambia la contrasena temporal al entrar el tecnico; se recuerda la usada, que es la que queda como permanente al instalar el desatendido (la sesion del tecnico vuelve a entrar sola).
+- Si el cliente cierra el Soporte rapido, el Tecnico ve "El cliente ha cerrado el Soporte rapido." y no reintenta (antes reintentaba sin fin).
+- Soporte rapido: se quita el boton "Instalar acceso desatendido"; lo instala el tecnico desde la barra de la sesion.
+- Conexiones: por defecto en "Escala adaptativa" (antes "Original").
+- Barra de la sesion remota al estilo Supremo: blanca, iconos con texto, siempre fija (sin chincheta). Botones: Gestor de archivos, Chat (directo), Control, Pantalla completa, Monitores, Visualizacion, Teclado, Directorio, Desatendido, Desconectar (rojo). Quitados: chincheta, llamada de voz, grabacion y acciones de movil.
+- La ventana principal ya no muestra pestanas (Inicio / Configuracion): solo el logo y los botones de ventana. Se entra a Configuracion con el icono de menu y se sale con Guardar. Las ventanas de conexion remota conservan sus pestanas.
+- Configuracion: nada se da por bueno hasta pulsar Guardar. Al entrar se copia la configuracion; si se sale sin guardar (cierre, fallo, 5 min sin uso) se vuelve a ella, tambien al arrancar. Las contrasenas solo se aplican con Guardar (se quita el Guardar propio de la seccion). Idioma y tema se aplican al momento.
+- Contrasenas al panel: al Guardar, la interfaz las cifra para la clave de caja del panel (main_microgalia_informar) y el servicio las manda en la consulta (formato mgreq3, firmado). El servidor solo las guarda si coinciden con la huella. Tecnicos: se ven en el panel (solo ver/copiar). Equipos: el cambio local deja de salir como "Cambiada en el equipo".
+- Servidor (ya subido): LibretaClaves con clave_caja.bin (copia en secretos/panel_clave_caja.bin), acepta mgreq2 y mgreq3.
+- Panel > Equipos (solo servidor, ya subido): columna "Cliente / Tecnico" con el usuario del panel en los tecnicos, sin el contador en los grupos y la pagina sin cache del navegador.

@@ -784,6 +784,14 @@ impl Connection {
                         }
                         ipc::Data::CmErr(e) => {
                             if e != "expected" {
+                                // microgalia: el cliente ha cerrado el Soporte rapido: aviso
+                                // sin reintentos (salvo si se esta instalando el desatendido).
+                                #[cfg(windows)]
+                                if !crate::platform::is_installed() {
+                                    let motivo = crate::microgalia::motivo_cierre()
+                                        .unwrap_or_else(|| crate::microgalia::CIERRE_RAPIDO.to_owned());
+                                    conn.send_close_reason_no_retry(&motivo).await;
+                                }
                                 // cm closed before connection
                                 conn.on_close(&format!("connection manager error: {}", e), false).await;
                                 break;
@@ -1910,7 +1918,29 @@ impl Connection {
         // One-time means gone once it has let a peer in, not once that peer
         // leaves. This session's later logins come in on the password the
         // session remembers, so they are not affected.
+        // microgalia: la contrasena con la que entro el tecnico (queda como permanente
+        // si instala el acceso desatendido).
+        #[cfg(windows)]
+        crate::microgalia::recordar_temporal(&password::temporary_password());
         password::update_temporary_password();
+        // microgalia: Soporte rapido con permisos elevados desde la primera conexion.
+        #[cfg(windows)]
+        if self.file_transfer.is_none()
+            && !self.is_port_forward()
+            && !self.view_camera
+            && !self.terminal
+            && !crate::platform::is_installed()
+            && !portable_client::running()
+            && !crate::platform::is_elevated(None).unwrap_or(false)
+        {
+            std::thread::spawn(|| {
+                if let Err(e) =
+                    portable_client::start_portable_service(portable_client::StartPara::Direct)
+                {
+                    log::warn!("microgalia: sin permisos elevados: {:?}", e);
+                }
+            });
+        }
         // Releases the budget `check_id_whitelist` charges against this address: only a peer
         // that got this far proved more than a self-reported id.
         self.clear_id_whitelist_failures();
@@ -3919,9 +3949,16 @@ impl Connection {
                         }
                     }
                     Some(misc::Union::ChatMessage(c)) => {
-                        self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
-                        self.chat_unanswered = true;
-                        self.update_auto_disconnect_timer();
+                        // microgalia: orden del tecnico para instalar el acceso desatendido.
+                        #[cfg(windows)]
+                        let es_orden = crate::microgalia::orden_remota(&c.text, self.keyboard);
+                        #[cfg(not(windows))]
+                        let es_orden = false;
+                        if !es_orden {
+                            self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
+                            self.chat_unanswered = true;
+                            self.update_auto_disconnect_timer();
+                        }
                     }
                     Some(misc::Union::Option(o)) => {
                         if self.authed_conn_type() == Some(AuthConnType::Remote) {

@@ -296,6 +296,31 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
               children: [
                 _header(context),
                 Flexible(child: _listView(tabs: _settingTabs())),
+                // microgalia: Salir (sin guardar) y Guardar; los dos vuelven a Inicio.
+                if (!isWeb && !bind.isIncomingOnly())
+                  Row(children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: OutlinedButton(
+                          // Deshace lo cambiado (si algo) y vuelve a Inicio.
+                          onPressed: mgSalirConfig,
+                          child: const Text('Salir'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: ElevatedButton(
+                          // Aplica las contrasenas, da por buenos los cambios y vuelve a Inicio.
+                          onPressed: mgGuardarConfig,
+                          child: const Text('Guardar'),
+                        ),
+                      ),
+                    ),
+                  ]).marginOnly(left: 12, right: 12, bottom: 16, top: 8),
               ],
             ),
           ),

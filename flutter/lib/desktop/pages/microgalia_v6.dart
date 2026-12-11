@@ -200,27 +200,7 @@ class MgPantallaRapido extends StatelessWidget {
                 oculto: !temporal,
                 accion: temporal ? () => bind.mainUpdateTemporaryPassword() : null),
             const SizedBox(height: 8),
-            if (isWindows && !bind.isDisableInstallation())
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 26),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: kMgNavy,
-                        foregroundColor: Colors.white,
-                        shape: const StadiumBorder()),
-                    onPressed: () => mgInstalarDesatendido(),
-                    child: const Text('Instalar acceso desatendido',
-                        style: TextStyle(fontSize: 16)),
-                  ),
-                ),
-              ),
-            if (isWindows && !bind.isDisableInstallation())
-              Text('Para conectarnos sin pedirte permiso',
-                      style: TextStyle(fontSize: 12, color: sub))
-                  .marginOnly(top: 6),
+            // v13: el acceso desatendido lo instala el tecnico desde la barra de la sesion.
             const Spacer(),
             Row(children: [
               const Expanded(child: MgEstadoRapido()),
@@ -463,6 +443,7 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
   void initState() {
     super.initState();
     final m = gFFI.serverModel;
+    _mgSeguridad = this;
     _pinConfigurado = bind.mainGetUnlockPin().isNotEmpty;
     _proteger = _pinConfigurado;
     _autorizacion = m.approveMode == 'click';
@@ -474,6 +455,7 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
 
   @override
   void dispose() {
+    if (_mgSeguridad == this) _mgSeguridad = null;
     for (final c in [_p1, _p2, _c1, _c2]) {
       c.dispose();
     }
@@ -513,7 +495,9 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
 
   void _fallo(String m) => setState(() => _error = m);
 
-  Future<void> _guardar() async {
+  /// Aplica las contrasenas y opciones de acceso. Devuelve false si hay un error.
+  Future<bool> aplicar() async {
+    if (!widget.enabled) return true;
     setState(() => _error = null);
     final p1 = _p1.text.trim(), p2 = _p2.text.trim();
     final c1 = _c1.text.trim(), c2 = _c2.text.trim();
@@ -521,13 +505,13 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
       if (p1 != p2) {
         {
           _fallo('Las contraseñas permanentes no coinciden');
-          return;
+          return false;
         }
       }
       if (p1.length < 8) {
         {
           _fallo('La contraseña permanente necesita 8 caracteres como mínimo');
-          return;
+          return false;
         }
       }
     }
@@ -536,31 +520,32 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
         if (c1 != c2) {
           {
           _fallo('Las contraseñas de configuración no coinciden');
-          return;
+          return false;
         }
         }
         if (c1.length < 8) {
           {
           _fallo('La contraseña de configuración necesita 8 caracteres como mínimo');
-          return;
+          return false;
         }
         }
       } else if (!_pinConfigurado) {
         {
           _fallo('Escribe la contraseña de configuración');
-          return;
+          return false;
         }
       }
     }
     setState(() => _guardando = true);
     final m = gFFI.serverModel;
+    var informeCfg = '-'; // contrasena de configuracion para el panel ("-" = sin cambios)
     try {
       if (p1.isNotEmpty) {
         final ok = await bind.mainSetPermanentPasswordWithResult(password: p1);
         if (!ok) {
           {
           _fallo('No se ha podido guardar la contraseña permanente');
-          return;
+          return false;
         }
         }
         await m.setVerificationMethod(kUseBothPasswords);
@@ -572,19 +557,26 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
         final err = bind.mainSetUnlockPin(pin: c1);
         if (err.isNotEmpty) {
           _fallo(translate(err));
-          return;
+          return false;
         }
         _pinConfigurado = true;
         microgaliaConfigDesbloqueada = true;
+        informeCfg = c1;
       } else if (!_proteger && _pinConfigurado) {
         bind.mainSetUnlockPin(pin: '');
         _pinConfigurado = false;
+        informeCfg = '';
+      }
+      // El panel guarda las contrasenas (van cifradas; el servicio las manda enseguida).
+      if (p1.isNotEmpty || informeCfg != '-') {
+        bind.mainMicrogaliaInformar(
+            acceso: p1.isNotEmpty ? p1 : '-', config: informeCfg);
       }
       await m.updatePasswordModel();
       for (final c in [_p1, _p2, _c1, _c2]) {
         c.clear();
       }
-      showToast('Configuración guardada');
+      return true;
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
@@ -660,17 +652,7 @@ class _MgSeguridadSupremoState extends State<MgSeguridadSupremo> {
         if (_error != null)
           Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13))
               .marginOnly(top: 8),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerRight,
-          child: SizedBox(
-            height: 36,
-            child: ElevatedButton(
-              onPressed: e && !_guardando ? _guardar : null,
-              child: const Text('Guardar'),
-            ),
-          ),
-        ),
+        const SizedBox(height: 4),
       ]),
     );
   }
@@ -689,6 +671,7 @@ bool _mgTecla(KeyEvent e) {
 
 /// Al abrir Ajustes: a los 5 minutos sin uso se cierran (y se vuelven a bloquear).
 void mgVigilarConfig() {
+  _mgCopiaAjustes();
   _mgUltimaActividad = DateTime.now();
   GestureBinding.instance.pointerRouter.addGlobalRoute(_mgPuntero);
   HardwareKeyboard.instance.addHandler(_mgTecla);
@@ -708,6 +691,8 @@ void mgVigilarConfig() {
 
 /// Al cerrar Ajustes: la proxima vez se vuelve a pedir la contrasena.
 void mgDejarDeVigilarConfig() {
+  // Se sale sin pulsar Guardar (cierre por inactividad, etc.): se deshacen los cambios.
+  if (!_mgConfigGuardada) mgRestaurarAjustesPendientes();
   _mgTimerConfig?.cancel();
   _mgTimerConfig = null;
   GestureBinding.instance.pointerRouter.removeGlobalRoute(_mgPuntero);
@@ -927,5 +912,64 @@ class _MgEstadoRapidoState extends State<MgEstadoRapido> {
       ).marginSymmetric(horizontal: 14),
       Flexible(child: Text(texto, style: const TextStyle(fontSize: 14))),
     ]);
+  }
+}
+
+// ------------------------------------------------- guardar la configuracion
+// Nada de la configuracion se da por bueno hasta pulsar Guardar: al entrar se copia
+// como estaba y, si se sale sin guardar (o el programa se cierra), se vuelve a ella.
+// Las contrasenas no se aplican hasta Guardar. Idioma y tema se aplican al momento.
+const _kMgAjustesPrevios = 'microgalia-ajustes-previos';
+bool _mgConfigGuardada = false;
+_MgSeguridadSupremoState? _mgSeguridad;
+
+void _mgCopiaAjustes() {
+  _mgConfigGuardada = false;
+  // Si quedo una copia sin restaurar se conserva (es la buena).
+  if (bind.mainGetLocalOption(key: _kMgAjustesPrevios).isNotEmpty) return;
+  bind.mainSetLocalOption(
+      key: _kMgAjustesPrevios, value: bind.mainGetOptionsSync());
+}
+
+/// Vuelve a la configuracion de antes de entrar (tambien al arrancar, si el
+/// programa se cerro con la configuracion abierta sin guardar).
+Future<void> mgRestaurarAjustesPendientes() async {
+  final previos = bind.mainGetLocalOption(key: _kMgAjustesPrevios);
+  if (previos.isEmpty) return;
+  try {
+    if (jsonDecode(previos) is Map) await bind.mainSetOptions(json: previos);
+  } catch (e) {
+    debugPrint('microgalia: $e');
+  }
+  await bind.mainSetLocalOption(key: _kMgAjustesPrevios, value: '');
+}
+
+/// Boton Salir de la configuracion: no guarda nada (se deshace al cerrarse la pestana)
+/// y vuelve a la pantalla principal.
+void mgSalirConfig() {
+  _mgConfigGuardada = false;
+  try {
+    Get.find<DesktopTabController>().jumpToByKey(kTabLabelHomePage);
+  } catch (e) {
+    debugPrint('microgalia: $e');
+  }
+}
+
+/// Boton Guardar de la configuracion: aplica las contrasenas, da por buenos los
+/// cambios y vuelve a la pantalla principal.
+Future<void> mgGuardarConfig() async {
+  final s = _mgSeguridad;
+  if (s != null && !await s.aplicar()) {
+    showToast(s._error ?? 'Revise las contraseñas');
+    return;
+  }
+  _mgConfigGuardada = true;
+  await bind.mainSetLocalOption(key: _kMgAjustesPrevios, value: '');
+  showToast('Configuración guardada');
+  try {
+    // Al seleccionar Inicio se cierra la pestana de configuracion.
+    Get.find<DesktopTabController>().jumpToByKey(kTabLabelHomePage);
+  } catch (e) {
+    debugPrint('microgalia: $e');
   }
 }

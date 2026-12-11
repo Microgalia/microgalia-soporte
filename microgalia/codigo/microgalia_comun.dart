@@ -14,7 +14,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/user_model.dart';
 
 /// Version que se muestra en las pantallas y en "Acerca de". Se sube en cada compilacion.
-const String kMgVersion = '1.5.3-12';
+const String kMgVersion = '1.5.3-13';
 
 /// Libreta compartida que se abre por defecto al iniciar sesion.
 const String kMgLibretaCompartida = 'Clientes Microgalia';

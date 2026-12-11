@@ -98,13 +98,19 @@ pub fn gestionar(args: &[String]) -> bool {
     // Se instala como Equipo sin contrasenas: las pone el tecnico desde Configuracion.
     // v10: el rapido pasa su contrasena temporal, que queda como permanente: el tecnico que
     // ya estaba conectado puede volver a entrar sin el cliente. Se cambia desde el panel.
-    if (args.len() == 1 || args.len() == 2) && args[0] == ARG_DESATENDIDO {
+    // v13: tercer argumento = configuracion del usuario que ejecuta el rapido. Si Windows
+    // eleva con otra cuenta de administrador, se copia para conservar el mismo ID (y la
+    // misma clave del equipo): el tecnico sigue conectado al mismo equipo.
+    if (1..=3).contains(&args.len()) && args[0] == ARG_DESATENDIDO {
         let temporal = args
             .get(1)
             .filter(|c| !c.is_empty() && c.chars().all(|x| x.is_ascii_alphanumeric()))
             .cloned()
             .unwrap_or_default();
         if crate::platform::is_elevated(None).unwrap_or(false) {
+            if let Some(origen) = args.get(2) {
+                conservar_id(Path::new(origen));
+            }
             instalar(&Datos {
                 modo: "equipo".to_owned(),
                 password: temporal,
@@ -112,11 +118,12 @@ pub fn gestionar(args: &[String]) -> bool {
             });
         } else {
             let yo = std::env::current_exe().unwrap_or_default();
-            let argumentos = if temporal.is_empty() {
-                ARG_DESATENDIDO.to_owned()
-            } else {
-                format!("{} {}", ARG_DESATENDIDO, temporal)
-            };
+            let argumentos = format!(
+                "{} {} \"{}\"",
+                ARG_DESATENDIDO,
+                if temporal.is_empty() { "-" } else { &temporal },
+                hbb_common::config::Config::file().display()
+            );
             match crate::platform::windows::run_uac(&yo.to_string_lossy(), &argumentos) {
                 Ok(true) => {}
                 _ => mensaje(
@@ -175,6 +182,23 @@ pub fn gestionar(args: &[String]) -> bool {
         }
     }
     true
+}
+
+/// v13: el proceso elevado puede ser de otra cuenta (administrador distinto del usuario).
+/// Se usa la configuracion del usuario del rapido para que la instalacion conserve su ID.
+fn conservar_id(origen: &Path) {
+    let propio = hbb_common::config::Config::file();
+    let es_toml = origen.extension().map_or(false, |e| e.eq_ignore_ascii_case("toml"));
+    if !es_toml || !origen.is_file() || origen == propio.as_path() {
+        return;
+    }
+    if let Some(dir) = propio.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    match std::fs::copy(origen, &propio) {
+        Ok(_) => log::info!("microgalia: se conserva el ID del usuario del rapido"),
+        Err(e) => log::warn!("microgalia: no se pudo copiar la configuracion: {}", e),
+    }
 }
 
 fn es_modo_instalable(d: &Datos) -> bool {
@@ -534,6 +558,39 @@ if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
 // ---------------------------------------------------------------------------------------
 
 const CLAVE_PANEL: &str = "p1GGx5lcdVc/4bG7a4RkRXRIZ7A9G0ycOkIwD4xVbus=";
+// v13: clave publica de caja del panel: las contrasenas que informa el equipo van cifradas
+// para ella (solo el servicio LibretaClaves puede abrirlas).
+const CAJA_PANEL: &str = "PJRUWkFSV2VZrjxsffmYhwYUA5hJp4QiMxV8BpFDilE=";
+const OPCION_INFORME: &str = "microgalia-informe";
+
+/// v13: al pulsar Guardar en la configuracion (proceso de la interfaz) se dejan las
+/// contrasenas cifradas para el panel; el servicio las manda en su siguiente consulta.
+/// "-" = sin cambios; "" = quitada.
+pub fn informar_claves(acceso: &str, config: &str) -> bool {
+    use hbb_common::base64::{engine::general_purpose::STANDARD, Engine};
+    use hbb_common::sodiumoxide::crypto::{box_, sealedbox};
+    let _ = hbb_common::sodiumoxide::init();
+    let Some(pk) = STANDARD
+        .decode(CAJA_PANEL)
+        .ok()
+        .and_then(|b| box_::PublicKey::from_slice(&b))
+    else {
+        return false;
+    };
+    let sellar = |s: &str| -> String {
+        if s == "-" {
+            "-".to_owned()
+        } else {
+            STANDARD.encode(sealedbox::seal(s.as_bytes(), &pk))
+        }
+    };
+    if acceso == "-" && config == "-" {
+        return true;
+    }
+    let informe = serde_json::json!({ "a": sellar(acceso), "c": sellar(config) }).to_string();
+    crate::ui_interface::set_option(OPCION_INFORME.to_owned(), informe);
+    true
+}
 const ARCHIVO_CLIENTE: &str = "microgalia_cliente.txt";
 
 pub fn sincronizar_clave() {
@@ -551,6 +608,8 @@ pub fn sincronizar_clave() {
         // v12: tras avisar de la desinstalacion no se consulta en 2 minutos (si se cancela
         // la desinstalacion, la siguiente consulta lo vuelve a dar de alta en el panel).
         let mut baja_enviada: Option<std::time::Instant> = None;
+        // v13: un informe de contrasenas nuevo se manda enseguida (solo una vez seguida).
+        let mut informe_intentado = String::new();
         loop {
             if !registra_en_panel(&modo_instalado()) {
                 std::thread::sleep(std::time::Duration::from_secs(5));
@@ -558,6 +617,10 @@ pub fn sincronizar_clave() {
             }
             for i in 0..espera {
                 std::thread::sleep(std::time::Duration::from_secs(1));
+                let informe = hbb_common::config::Config::get_option(OPCION_INFORME);
+                if !informe.is_empty() && informe != informe_intentado {
+                    break;
+                }
                 let baja = hbb_common::config::Config::get_option(OPCION_BAJA);
                 if !baja.is_empty() && baja != "ok" && (i % 3 == 0 || i < 2) {
                     match rt.block_on(enviar_baja()) {
@@ -574,6 +637,7 @@ pub fn sincronizar_clave() {
                 espera = 5;
                 continue;
             }
+            informe_intentado = hbb_common::config::Config::get_option(OPCION_INFORME);
             espera = match rt.block_on(consultar_clave()) {
                 Ok(true) => 5,
                 Ok(false) => 60,
@@ -645,20 +709,30 @@ async fn consultar_clave() -> hbb_common::ResultType<bool> {
         .to_string();
     let pk_b64 = STANDARD.encode(&pk);
     let eph_b64 = STANDARD.encode(eph_pk.0);
-    let msj = [
-        "mgreq2", &id, &pk_b64, &eph_b64, &salt, &huella, &huella_cfg, &equipo, &cliente,
+    let informe = Config::get_option(OPCION_INFORME);
+    let formato = if informe.is_empty() { "mgreq2" } else { "mgreq3" };
+    let mut campos: Vec<&str> = vec![
+        formato, &id, &pk_b64, &eph_b64, &salt, &huella, &huella_cfg, &equipo, &cliente,
         &version, &ts,
-    ]
-    .join("|");
+    ];
+    if !informe.is_empty() {
+        campos.push(&informe);
+    }
+    let msj = campos.join("|");
     let firma = STANDARD.encode(sign::sign_detached(msj.as_bytes(), &sk).to_bytes());
     let cuerpo = serde_json::json!({
         "id": id, "pk": pk_b64, "eph": eph_b64, "salt": salt, "huella": huella,
         "huella_cfg": huella_cfg, "equipo": equipo, "cliente": cliente, "version": version,
-        "ts": ts, "firma": firma, "modo": modo,
+        "ts": ts, "firma": firma, "modo": modo, "formato": formato, "informe": informe,
     })
     .to_string();
     let rsp = crate::post_request(format!("{}/mg/clave", api), cuerpo, "").await?;
     let v: serde_json::Value = serde_json::from_str(&rsp)?;
+    // v13: el panel ya tiene el informe (si no ha cambiado mientras tanto, se borra).
+    if !informe.is_empty() && v.get("error").is_none() && Config::get_option(OPCION_INFORME) == informe {
+        Config::set_option(OPCION_INFORME.to_owned(), String::new());
+        log::info!("microgalia: contrasenas informadas al panel");
+    }
     if v["aplicar"].as_bool() != Some(true) || modo != "equipo" {
         return Ok(false);
     }
@@ -770,6 +844,57 @@ fn desinstalar_desde_panel() {
     }
 }
 
+
+/// v13: orden del Tecnico (boton de la barra de la sesion) para instalar el acceso
+/// desatendido en un Soporte rapido. Llega como mensaje de chat especial que no se muestra.
+pub const ORDEN_DESATENDIDO: &str = "\u{1}microgalia:instalar-desatendido";
+
+static ULTIMA_TEMPORAL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// v13: al entrar un tecnico, RustDesk cambia la contrasena temporal (un solo uso). Se
+/// guarda la que uso el tecnico: es la que queda como permanente al instalar, para que su
+/// sesion (que la recuerda) vuelva a entrar sola.
+pub fn recordar_temporal(clave: &str) {
+    if !clave.is_empty() {
+        *ULTIMA_TEMPORAL.lock().unwrap() = clave.to_owned();
+    }
+}
+
+/// Mensaje que recibe el Tecnico si el cliente cierra el Soporte rapido (sin reintentos).
+pub const CIERRE_RAPIDO: &str = "El cliente ha cerrado el Soporte rapido.";
+
+/// Devuelve true si el texto es la orden (y entonces no se pasa al chat). Solo se ejecuta
+/// si el tecnico tiene el control del teclado y el equipo no esta ya instalado.
+pub fn orden_remota(texto: &str, permitido: bool) -> bool {
+    if texto != ORDEN_DESATENDIDO {
+        return false;
+    }
+    if !permitido || crate::platform::is_installed() {
+        log::info!("microgalia: orden de instalar desatendido ignorada");
+        return true;
+    }
+    let ahora = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    // Para que el Tecnico vea "Instalando..." y reconecte solo (motivo_cierre).
+    hbb_common::config::Config::set_option("microgalia-instalando".to_owned(), ahora.to_string());
+    // La contrasena temporal actual queda como permanente: el tecnico vuelve a entrar.
+    let mut temporal = ULTIMA_TEMPORAL.lock().unwrap().clone();
+    if temporal.is_empty() {
+        temporal = hbb_common::password_security::temporary_password();
+    }
+    let mut cmd = Command::new(std::env::current_exe().unwrap_or_default());
+    cmd.arg(ARG_DESATENDIDO);
+    if !temporal.is_empty() && temporal.chars().all(|c| c.is_ascii_alphanumeric()) {
+        cmd.arg(temporal);
+    }
+    match cmd.spawn() {
+        Ok(_) => log::info!("microgalia: instalando el acceso desatendido por orden del tecnico"),
+        Err(e) => log::warn!("microgalia: no se pudo iniciar la instalacion: {}", e),
+    }
+    true
+}
 
 /// v10: al instalar el acceso desatendido desde Soporte rapido se cierra la sesion del
 /// tecnico. En vez de "Cerrado manualmente por el par" (sin reintento) se envia un motivo

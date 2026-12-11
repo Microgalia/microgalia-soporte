@@ -680,7 +680,10 @@ class _DesktopTabState extends State<DesktopTab>
                                 });
                               }
                             },
-                            child: _ListView(
+                            // microgalia: la ventana principal no muestra pestanas.
+                            child: controller.tabType == DesktopTabType.main
+                                ? const SizedBox.shrink()
+                                : _ListView(
                               controller: controller,
                               invisibleTabKeys: invisibleTabKeys,
                               tabBuilder: tabBuilder,

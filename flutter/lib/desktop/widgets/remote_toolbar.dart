@@ -252,7 +252,7 @@ class ToolbarState {
   bool _isInitializing = false;
 
   ToolbarState() {
-    _pin = RxBool(false);
+    _pin = RxBool(true); // microgalia: barra siempre fija
     final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);
     if (s.isEmpty) {
       return;
@@ -261,7 +261,7 @@ class ToolbarState {
     try {
       final m = jsonDecode(s);
       if (m != null) {
-        _pin = RxBool(m['pin'] ?? false);
+        _pin = RxBool(true); // microgalia: sin chincheta, siempre fija
       }
     } catch (e) {
       debugPrint('Failed to decode toolbar state ${e.toString()}');
@@ -806,6 +806,11 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     final List<Widget> toolbarItems = [];
     mgRecordarSesion(widget.id, widget.ffi);
     toolbarItems.add(_PinMenu(state: widget.state));
+    // microgalia: estilo Supremo (sin chincheta); primero archivos y chat.
+    if (widget.ffi.connType == ConnType.defaultConn) {
+      toolbarItems.add(_MgArchivosMenu(id: widget.id, ffi: widget.ffi));
+    }
+    toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     toolbarItems.add(Obx(() {
       final privacyModeState = PrivacyModeState.find(widget.id);
       if ((privacyModeState.isEmpty ||
@@ -817,9 +822,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         return const Offstage();
       }
     }));
-    if (!isWebDesktop) {
-      toolbarItems.add(_MobileActionMenu(ffi: widget.ffi));
-    }
+    // microgalia: sin acciones de movil.
 
     toolbarItems.add(Obx(() {
       final privacyModeState = PrivacyModeState.find(widget.id);
@@ -838,6 +841,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
 
     toolbarItems
         .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+    toolbarItems.add(_MgPantallaCompletaMenu(setFullscreen: _setFullscreen));
     toolbarItems.add(_DisplayMenu(
       id: widget.id,
       ffi: widget.ffi,
@@ -848,11 +852,8 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     if (widget.ffi.connType == ConnType.defaultConn) {
       toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
     }
-    toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
-    if (!isWeb) {
-      toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
-    }
-    if (!isWeb) toolbarItems.add(_RecordMenu());
+    // microgalia: sin llamada de voz ni grabacion; el chat va al principio.
+    toolbarItems.add(_MgDesatendidoMenu(ffi: widget.ffi));
     toolbarItems.add(_MgGuardarMenu(id: widget.id, ffi: widget.ffi));
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
     final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
@@ -868,11 +869,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       elevation: _ToolbarTheme.elevation,
       shadowColor: MyTheme.color(context).shadow,
       borderRadius: toolbarBorderRadius,
-      color: Theme.of(context)
-          .menuBarTheme
-          .style
-          ?.backgroundColor
-          ?.resolve(MaterialState.values.toSet()),
+      color: Colors.white, // microgalia: barra blanca estilo Supremo
       child: SingleChildScrollView(
         scrollDirection: innerAxis,
         child: Theme(
@@ -941,6 +938,7 @@ class _PinMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kMgChatDirecto) return const Offstage(); // microgalia: sin chincheta
     return Obx(
       () => _IconMenuButton(
         assetName: state.pin ? "assets/pinned.svg" : "assets/unpinned.svg",
@@ -2839,7 +2837,7 @@ class _ChatMenuState extends State<_ChatMenu> {
 
   @override
   Widget build(BuildContext context) {
-    if (isWeb) {
+    if (isWeb || kMgChatDirecto) {
       return buildTextChatButton();
     } else {
       return _IconSubmenuButton(
@@ -3067,8 +3065,9 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
           width: _ToolbarTheme.buttonSize,
           height: _ToolbarTheme.buttonSize,
         );
+    final etiqueta = mgEtiquetaBarra(widget.tooltip);
     var button = SizedBox(
-      width: widget.width ?? _ToolbarTheme.buttonSize,
+      width: etiqueta != null ? null : (widget.width ?? _ToolbarTheme.buttonSize),
       height: _ToolbarTheme.buttonSize,
       child: MenuItemButton(
           style: ButtonStyle(
@@ -3087,9 +3086,13 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
                     decoration: BoxDecoration(
                       borderRadius:
                           BorderRadius.circular(_ToolbarTheme.iconRadius),
-                      color: hover ? widget.hoverColor : widget.color,
+                      color: etiqueta != null
+                          ? (hover ? kMgBarraHover : Colors.transparent)
+                          : (hover ? widget.hoverColor : widget.color),
                     ),
-                    child: icon)),
+                    child: etiqueta != null
+                        ? mgBotonConTexto(icon, etiqueta, widget.tooltip)
+                        : icon)),
           )),
     ).marginSymmetric(
         horizontal: widget.hMargin ?? _ToolbarTheme.buttonHMargin,
@@ -3152,8 +3155,9 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
           width: _ToolbarTheme.buttonSize,
           height: _ToolbarTheme.buttonSize,
         );
+    final etiqueta = mgEtiquetaBarra(widget.tooltip);
     final button = SizedBox(
-        width: widget.width ?? _ToolbarTheme.buttonSize,
+        width: etiqueta != null ? null : (widget.width ?? _ToolbarTheme.buttonSize),
         height: _ToolbarTheme.buttonSize,
         child: SubmenuButton(
             menuStyle:
@@ -3170,9 +3174,13 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
                         decoration: BoxDecoration(
                           borderRadius:
                               BorderRadius.circular(_ToolbarTheme.iconRadius),
-                          color: hover ? widget.hoverColor : widget.color,
+                          color: etiqueta != null
+                              ? (hover ? kMgBarraHover : Colors.transparent)
+                              : (hover ? widget.hoverColor : widget.color),
                         ),
-                        child: icon))),
+                        child: etiqueta != null
+                            ? mgBotonConTexto(icon, etiqueta, widget.tooltip)
+                            : icon))),
             menuChildren: widget
                 .menuChildrenGetter(this)
                 .map((e) => _buildPointerTrackWidget(e, widget.ffi))
@@ -3881,5 +3889,144 @@ class _MgGuardarMenu extends StatelessWidget {
       color: _ToolbarTheme.blueColor,
       hoverColor: _ToolbarTheme.hoverBlueColor,
     );
+  }
+}
+
+// Microgalia v13: instalar el acceso desatendido en un Soporte rapido desde la sesion.
+const String kMgOrdenDesatendido = '\u0001microgalia:instalar-desatendido';
+
+class _MgDesatendidoMenu extends StatelessWidget {
+  final FFI ffi;
+  const _MgDesatendidoMenu({Key? key, required this.ffi}) : super(key: key);
+
+  void _confirmar() {
+    ffi.dialogManager.show((setState, close, context) {
+      submit() {
+        close();
+        bind.sessionSendChat(sessionId: ffi.sessionId, text: kMgOrdenDesatendido);
+        showToast('Instalando el acceso desatendido…');
+      }
+
+      return CustomAlertDialog(
+        title: const Text('Instalar acceso desatendido'),
+        content: const SizedBox(
+          width: 400,
+          child: Text('Se instalará el acceso desatendido en este equipo. La '
+              'contraseña actual quedará como permanente (se cambia después desde '
+              'el panel).\n\nLa conexión se cortará unos segundos y se volverá a '
+              'conectar sola. Si Windows pide permiso de administrador, la pantalla '
+              'se verá negra: el cliente tiene que pulsar "Sí".'),
+        ),
+        actions: [
+          dialogButton('Cancelar', onPressed: close, isOutline: true),
+          dialogButton('Instalar', onPressed: submit),
+        ],
+        onSubmit: submit,
+        onCancel: close,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final pi = ffi.ffiModel.pi;
+      // Solo en equipos Windows sin instalar (Soporte rapido).
+      if (!pi.isSet.value || pi.isInstalled) return const Offstage();
+      return _IconMenuButton(
+        icon: const SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Center(
+              child: Icon(Icons.install_desktop, color: Colors.white, size: 20)),
+        ),
+        tooltip: 'Instalar acceso desatendido',
+        onPressed: _confirmar,
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      );
+    });
+  }
+}
+
+// Microgalia v13: barra de la sesion al estilo Supremo (iconos con texto).
+const bool kMgChatDirecto = true;
+const Color kMgBarraTexto = Color(0xFF1F2A44);
+const Color kMgBarraHover = Color(0x14000000);
+
+String? mgEtiquetaBarra(String tooltip) => const {
+      'Gestor de archivos': 'Gestor de archivos',
+      'Text chat': 'Chat',
+      'Control Actions': 'Control',
+      'Pantalla completa': 'Pantalla completa',
+      'Salir de pantalla completa': 'Salir de pantalla completa',
+      'Select Monitor': 'Monitores',
+      'Display Settings': 'Visualización',
+      'Keyboard Settings': 'Teclado',
+      'Guardar en el Directorio': 'Directorio',
+      'Instalar acceso desatendido': 'Desatendido',
+      'Close': 'Desconectar',
+    }[tooltip];
+
+Widget mgBotonConTexto(Widget icono, String etiqueta, String tooltip) {
+  final color = tooltip == 'Close' ? Colors.red : kMgBarraTexto;
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      SizedBox(
+          width: 22,
+          height: 22,
+          child: ColorFiltered(
+              colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+              child: icono)),
+      const SizedBox(width: 6),
+      Text(etiqueta,
+          style: TextStyle(
+              fontSize: 13, fontWeight: FontWeight.w500, color: color)),
+    ]),
+  );
+}
+
+class _MgArchivosMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _MgArchivosMenu({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _IconMenuButton(
+      icon: const Icon(Icons.folder_outlined, color: Colors.white, size: 20),
+      tooltip: 'Gestor de archivos',
+      onPressed: () => connect(context, id,
+          isFileTransfer: true,
+          connToken: bind.sessionGetConnToken(sessionId: ffi.sessionId),
+          loginMethod: bind.sessionGetCommonSync(
+                  sessionId: ffi.sessionId, key: 'login_method', param: '') ??
+              ''),
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+    );
+  }
+}
+
+class _MgPantallaCompletaMenu extends StatelessWidget {
+  final Function(bool) setFullscreen;
+  const _MgPantallaCompletaMenu({Key? key, required this.setFullscreen})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final completa = stateGlobal.fullscreen.isTrue;
+      return _IconMenuButton(
+        icon: Icon(completa ? Icons.fullscreen_exit : Icons.open_in_full,
+            color: Colors.white, size: 20),
+        tooltip: completa ? 'Salir de pantalla completa' : 'Pantalla completa',
+        onPressed: () => setFullscreen(!completa),
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      );
+    });
   }
 }

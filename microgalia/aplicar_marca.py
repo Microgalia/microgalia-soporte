@@ -1354,6 +1354,453 @@ def revision_v11():
     ])
 
 
+def revision_v13():
+    """Revision 13: boton Guardar al pie de la columna izquierda de Configuracion.
+    Nada se da por bueno hasta pulsarlo (si se sale sin guardar se deshace, tambien al
+    arrancar tras un cierre). La ventana principal ya no muestra pestanas."""
+    sp = "flutter/lib/desktop/pages/desktop_setting_page.dart"
+    patch(sp, [
+        ("""                Flexible(child: _listView(tabs: _settingTabs())),
+""",
+         """                Flexible(child: _listView(tabs: _settingTabs())),
+                // microgalia: Salir (sin guardar) y Guardar; los dos vuelven a Inicio.
+                if (!isWeb && !bind.isIncomingOnly())
+                  Row(children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: OutlinedButton(
+                          // Deshace lo cambiado (si algo) y vuelve a Inicio.
+                          onPressed: mgSalirConfig,
+                          child: const Text('Salir'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: ElevatedButton(
+                          // Aplica las contrasenas, da por buenos los cambios y vuelve a Inicio.
+                          onPressed: mgGuardarConfig,
+                          child: const Text('Guardar'),
+                        ),
+                      ),
+                    ),
+                  ]).marginOnly(left: 12, right: 12, bottom: 16, top: 8),
+"""),
+    ])
+    # Las conexiones se abren por defecto en "Escala adaptativa" (la imagen se ajusta a
+    # la ventana). Si se cambia en una conexion o en los ajustes, se respeta.
+    patch("libs/hbb_common/src/config.rs", [
+        ("""            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            keys::OPTION_VIEW_STYLE => self.get_string(key, "original", vec!["adaptive"]),""",
+         """            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            keys::OPTION_VIEW_STYLE => self.get_string(key, "adaptive", vec!["original"]),"""),
+    ])
+    # Boton "Instalar acceso desatendido" en la barra de la sesion del Tecnico (solo si el
+    # equipo remoto es Windows sin instalar, es decir, un Soporte rapido). Durante la
+    # conexion la ventana del rapido queda oscurecida y no se puede pulsar su boton.
+    patch("src/server/connection.rs", [
+        ("""                    Some(misc::Union::ChatMessage(c)) => {
+                        self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
+                        self.chat_unanswered = true;
+                        self.update_auto_disconnect_timer();
+                    }""",
+         """                    Some(misc::Union::ChatMessage(c)) => {
+                        // microgalia: orden del tecnico para instalar el acceso desatendido.
+                        #[cfg(windows)]
+                        let es_orden = crate::microgalia::orden_remota(&c.text, self.keyboard);
+                        #[cfg(not(windows))]
+                        let es_orden = false;
+                        if !es_orden {
+                            self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
+                            self.chat_unanswered = true;
+                            self.update_auto_disconnect_timer();
+                        }
+                    }"""),
+    ])
+    rt = "flutter/lib/desktop/widgets/remote_toolbar.dart"
+    patch(rt, [
+        ("""    toolbarItems.add(_MgGuardarMenu(id: widget.id, ffi: widget.ffi));
+""",
+         """    toolbarItems.add(_MgDesatendidoMenu(ffi: widget.ffi));
+    toolbarItems.add(_MgGuardarMenu(id: widget.id, ffi: widget.ffi));
+"""),
+    ])
+    _anadir(rt, "class _MgDesatendidoMenu", r"""
+// Microgalia v13: instalar el acceso desatendido en un Soporte rapido desde la sesion.
+const String kMgOrdenDesatendido = '\u0001microgalia:instalar-desatendido';
+
+class _MgDesatendidoMenu extends StatelessWidget {
+  final FFI ffi;
+  const _MgDesatendidoMenu({Key? key, required this.ffi}) : super(key: key);
+
+  void _confirmar() {
+    ffi.dialogManager.show((setState, close, context) {
+      submit() {
+        close();
+        bind.sessionSendChat(sessionId: ffi.sessionId, text: kMgOrdenDesatendido);
+        showToast('Instalando el acceso desatendido…');
+      }
+
+      return CustomAlertDialog(
+        title: const Text('Instalar acceso desatendido'),
+        content: const SizedBox(
+          width: 400,
+          child: Text('Se instalará el acceso desatendido en este equipo. La '
+              'contraseña actual quedará como permanente (se cambia después desde '
+              'el panel).\n\nLa conexión se cortará unos segundos y se volverá a '
+              'conectar sola. Si Windows pide permiso de administrador, la pantalla '
+              'se verá negra: el cliente tiene que pulsar "Sí".'),
+        ),
+        actions: [
+          dialogButton('Cancelar', onPressed: close, isOutline: true),
+          dialogButton('Instalar', onPressed: submit),
+        ],
+        onSubmit: submit,
+        onCancel: close,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final pi = ffi.ffiModel.pi;
+      // Solo en equipos Windows sin instalar (Soporte rapido).
+      if (!pi.isSet.value || pi.isInstalled) return const Offstage();
+      return _IconMenuButton(
+        icon: const SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Center(
+              child: Icon(Icons.install_desktop, color: Colors.white, size: 20)),
+        ),
+        tooltip: 'Instalar acceso desatendido',
+        onPressed: _confirmar,
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      );
+    });
+  }
+}
+""")
+    # Barra de la sesion remota al estilo Supremo: blanca, iconos con texto, siempre fija
+    # (sin chincheta) y botones: Gestor de archivos, Chat, Control, Pantalla completa,
+    # Monitores, Visualizacion, Teclado, Directorio, Desatendido, Desconectar.
+    patch(rt, [
+        ("""    _pin = RxBool(false);
+    final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);""",
+         """    _pin = RxBool(true); // microgalia: barra siempre fija
+    final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);"""),
+        ("""        _pin = RxBool(m['pin'] ?? false);""",
+         """        _pin = RxBool(true); // microgalia: sin chincheta, siempre fija"""),
+        ("""    return Obx(
+      () => _IconMenuButton(
+        assetName: state.pin ? "assets/pinned.svg" : "assets/unpinned.svg",""",
+         """    if (kMgChatDirecto) return const Offstage(); // microgalia: sin chincheta
+    return Obx(
+      () => _IconMenuButton(
+        assetName: state.pin ? "assets/pinned.svg" : "assets/unpinned.svg","""),
+        ("""    mgRecordarSesion(widget.id, widget.ffi);
+    toolbarItems.add(_PinMenu(state: widget.state));
+""",
+         """    mgRecordarSesion(widget.id, widget.ffi);
+    toolbarItems.add(_PinMenu(state: widget.state));
+    // microgalia: estilo Supremo (sin chincheta); primero archivos y chat.
+    if (widget.ffi.connType == ConnType.defaultConn) {
+      toolbarItems.add(_MgArchivosMenu(id: widget.id, ffi: widget.ffi));
+    }
+    toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
+"""),
+        ("""    if (!isWebDesktop) {
+      toolbarItems.add(_MobileActionMenu(ffi: widget.ffi));
+    }
+""", """    // microgalia: sin acciones de movil.
+"""),
+        ("""    toolbarItems
+        .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+    toolbarItems.add(_DisplayMenu(""",
+         """    toolbarItems
+        .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+    toolbarItems.add(_MgPantallaCompletaMenu(setFullscreen: _setFullscreen));
+    toolbarItems.add(_DisplayMenu("""),
+        ("""    toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
+    if (!isWeb) {
+      toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
+    }
+    if (!isWeb) toolbarItems.add(_RecordMenu());
+""", """    // microgalia: sin llamada de voz ni grabacion; el chat va al principio.
+"""),
+        ("""      color: Theme.of(context)
+          .menuBarTheme
+          .style
+          ?.backgroundColor
+          ?.resolve(MaterialState.values.toSet()),
+      child: SingleChildScrollView(
+        scrollDirection: innerAxis,""",
+         """      color: Colors.white, // microgalia: barra blanca estilo Supremo
+      child: SingleChildScrollView(
+        scrollDirection: innerAxis,"""),
+        # Chat directo (sin submenu de llamada de voz)
+        ("""    if (isWeb) {
+      return buildTextChatButton();
+    } else {
+      return _IconSubmenuButton(
+          tooltip: 'Chat',""",
+         """    if (isWeb || kMgChatDirecto) {
+      return buildTextChatButton();
+    } else {
+      return _IconSubmenuButton(
+          tooltip: 'Chat',"""),
+        # Botones con texto al lado del icono
+        ("""    var button = SizedBox(
+      width: widget.width ?? _ToolbarTheme.buttonSize,
+      height: _ToolbarTheme.buttonSize,
+      child: MenuItemButton(""",
+         """    final etiqueta = mgEtiquetaBarra(widget.tooltip);
+    var button = SizedBox(
+      width: etiqueta != null ? null : (widget.width ?? _ToolbarTheme.buttonSize),
+      height: _ToolbarTheme.buttonSize,
+      child: MenuItemButton("""),
+        ("""                    decoration: BoxDecoration(
+                      borderRadius:
+                          BorderRadius.circular(_ToolbarTheme.iconRadius),
+                      color: hover ? widget.hoverColor : widget.color,
+                    ),
+                    child: icon)),
+          )),
+    ).marginSymmetric(
+        horizontal: widget.hMargin ?? _ToolbarTheme.buttonHMargin,""",
+         """                    decoration: BoxDecoration(
+                      borderRadius:
+                          BorderRadius.circular(_ToolbarTheme.iconRadius),
+                      color: etiqueta != null
+                          ? (hover ? kMgBarraHover : Colors.transparent)
+                          : (hover ? widget.hoverColor : widget.color),
+                    ),
+                    child: etiqueta != null
+                        ? mgBotonConTexto(icon, etiqueta, widget.tooltip)
+                        : icon)),
+          )),
+    ).marginSymmetric(
+        horizontal: widget.hMargin ?? _ToolbarTheme.buttonHMargin,"""),
+        ("""    final button = SizedBox(
+        width: widget.width ?? _ToolbarTheme.buttonSize,
+        height: _ToolbarTheme.buttonSize,
+        child: SubmenuButton(""",
+         """    final etiqueta = mgEtiquetaBarra(widget.tooltip);
+    final button = SizedBox(
+        width: etiqueta != null ? null : (widget.width ?? _ToolbarTheme.buttonSize),
+        height: _ToolbarTheme.buttonSize,
+        child: SubmenuButton("""),
+        ("""                        decoration: BoxDecoration(
+                          borderRadius:
+                              BorderRadius.circular(_ToolbarTheme.iconRadius),
+                          color: hover ? widget.hoverColor : widget.color,
+                        ),
+                        child: icon))),
+            menuChildren: widget""",
+         """                        decoration: BoxDecoration(
+                          borderRadius:
+                              BorderRadius.circular(_ToolbarTheme.iconRadius),
+                          color: etiqueta != null
+                              ? (hover ? kMgBarraHover : Colors.transparent)
+                              : (hover ? widget.hoverColor : widget.color),
+                        ),
+                        child: etiqueta != null
+                            ? mgBotonConTexto(icon, etiqueta, widget.tooltip)
+                            : icon))),
+            menuChildren: widget"""),
+    ])
+    _anadir(rt, "class _MgArchivosMenu", r"""
+// Microgalia v13: barra de la sesion al estilo Supremo (iconos con texto).
+const bool kMgChatDirecto = true;
+const Color kMgBarraTexto = Color(0xFF1F2A44);
+const Color kMgBarraHover = Color(0x14000000);
+
+String? mgEtiquetaBarra(String tooltip) => const {
+      'Gestor de archivos': 'Gestor de archivos',
+      'Text chat': 'Chat',
+      'Control Actions': 'Control',
+      'Pantalla completa': 'Pantalla completa',
+      'Salir de pantalla completa': 'Salir de pantalla completa',
+      'Select Monitor': 'Monitores',
+      'Display Settings': 'Visualización',
+      'Keyboard Settings': 'Teclado',
+      'Guardar en el Directorio': 'Directorio',
+      'Instalar acceso desatendido': 'Desatendido',
+      'Close': 'Desconectar',
+    }[tooltip];
+
+Widget mgBotonConTexto(Widget icono, String etiqueta, String tooltip) {
+  final color = tooltip == 'Close' ? Colors.red : kMgBarraTexto;
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      SizedBox(
+          width: 22,
+          height: 22,
+          child: ColorFiltered(
+              colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+              child: icono)),
+      const SizedBox(width: 6),
+      Text(etiqueta,
+          style: TextStyle(
+              fontSize: 13, fontWeight: FontWeight.w500, color: color)),
+    ]),
+  );
+}
+
+class _MgArchivosMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  const _MgArchivosMenu({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _IconMenuButton(
+      icon: const Icon(Icons.folder_outlined, color: Colors.white, size: 20),
+      tooltip: 'Gestor de archivos',
+      onPressed: () => connect(context, id,
+          isFileTransfer: true,
+          connToken: bind.sessionGetConnToken(sessionId: ffi.sessionId),
+          loginMethod: bind.sessionGetCommonSync(
+                  sessionId: ffi.sessionId, key: 'login_method', param: '') ??
+              ''),
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+    );
+  }
+}
+
+class _MgPantallaCompletaMenu extends StatelessWidget {
+  final Function(bool) setFullscreen;
+  const _MgPantallaCompletaMenu({Key? key, required this.setFullscreen})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final completa = stateGlobal.fullscreen.isTrue;
+      return _IconMenuButton(
+        icon: Icon(completa ? Icons.fullscreen_exit : Icons.open_in_full,
+            color: Colors.white, size: 20),
+        tooltip: completa ? 'Salir de pantalla completa' : 'Pantalla completa',
+        onPressed: () => setFullscreen(!completa),
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      );
+    });
+  }
+}
+""")
+    # Soporte rapido: (1) al entrar el tecnico se piden los permisos elevados (servicio
+    # portable, como "Solicitar elevacion") y se quedan puestos mientras este abierto;
+    # (2) se recuerda la contrasena temporal con la que entro (RustDesk la cambia al
+    # entrar); (3) si el cliente cierra el rapido, el Tecnico recibe un aviso y no reintenta.
+    patch("src/server/connection.rs", [
+        ("""        password::update_temporary_password();
+        // Releases the budget `check_id_whitelist` charges against this address""",
+         """        // microgalia: la contrasena con la que entro el tecnico (queda como permanente
+        // si instala el acceso desatendido).
+        #[cfg(windows)]
+        crate::microgalia::recordar_temporal(&password::temporary_password());
+        password::update_temporary_password();
+        // microgalia: Soporte rapido con permisos elevados desde la primera conexion.
+        #[cfg(windows)]
+        if self.file_transfer.is_none()
+            && !self.is_port_forward()
+            && !self.view_camera
+            && !self.terminal
+            && !crate::platform::is_installed()
+            && !portable_client::running()
+            && !crate::platform::is_elevated(None).unwrap_or(false)
+        {
+            std::thread::spawn(|| {
+                if let Err(e) =
+                    portable_client::start_portable_service(portable_client::StartPara::Direct)
+                {
+                    log::warn!("microgalia: sin permisos elevados: {:?}", e);
+                }
+            });
+        }
+        // Releases the budget `check_id_whitelist` charges against this address"""),
+        ("""                        ipc::Data::CmErr(e) => {
+                            if e != "expected" {
+                                // cm closed before connection""",
+         """                        ipc::Data::CmErr(e) => {
+                            if e != "expected" {
+                                // microgalia: el cliente ha cerrado el Soporte rapido: aviso
+                                // sin reintentos (salvo si se esta instalando el desatendido).
+                                #[cfg(windows)]
+                                if !crate::platform::is_installed() {
+                                    let motivo = crate::microgalia::motivo_cierre()
+                                        .unwrap_or_else(|| crate::microgalia::CIERRE_RAPIDO.to_owned());
+                                    conn.send_close_reason_no_retry(&motivo).await;
+                                }
+                                // cm closed before connection"""),
+    ])
+    patch("src/client.rs", [
+        ("""                && !text.to_lowercase().contains("manually")
+                && !text.to_lowercase().contains("restricted")""",
+         """                && !text.to_lowercase().contains("manually")
+                && !text.to_lowercase().contains("ha cerrado el soporte")
+                && !text.to_lowercase().contains("restricted")"""),
+    ])
+    # Funcion para que la interfaz deje las contrasenas cifradas para el panel.
+    patch("src/flutter_ffi.rs", [
+        ("""pub fn main_set_unlock_pin(pin: String) -> SyncReturn<String> {
+    SyncReturn(set_unlock_pin(pin))
+}
+""",
+         """pub fn main_set_unlock_pin(pin: String) -> SyncReturn<String> {
+    SyncReturn(set_unlock_pin(pin))
+}
+
+// microgalia: contrasenas guardadas en la configuracion, cifradas para el panel.
+pub fn main_microgalia_informar(acceso: String, config: String) -> SyncReturn<bool> {
+    #[cfg(windows)]
+    return SyncReturn(crate::microgalia::informar_claves(&acceso, &config));
+    #[cfg(not(windows))]
+    {
+        let _ = (acceso, config);
+        SyncReturn(false)
+    }
+}
+"""),
+    ])
+    # Al arrancar: deshacer una configuracion que quedo abierta sin guardar.
+    patch("flutter/lib/desktop/pages/desktop_tab_page.dart", [
+        ("""import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+""",
+         """import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/desktop/pages/microgalia_v6.dart';
+"""),
+        ("""  void initState() {
+    super.initState();
+    // HardwareKeyboard.instance.addHandler(_handleKeyEvent);""",
+         """  void initState() {
+    super.initState();
+    // microgalia: deshacer una configuracion que quedo abierta sin pulsar Guardar.
+    mgRestaurarAjustesPendientes();
+    // HardwareKeyboard.instance.addHandler(_handleKeyEvent);"""),
+    ])
+    # Sin pestanas en la ventana principal (solo la barra con el logo y los botones de
+    # ventana); las ventanas de conexion remota conservan las suyas.
+    patch("flutter/lib/desktop/widgets/tabbar_widget.dart", [
+        ("""                            child: _ListView(
+                              controller: controller,""",
+         """                            // microgalia: la ventana principal no muestra pestanas.
+                            child: controller.tabType == DesktopTabType.main
+                                ? const SizedBox.shrink()
+                                : _ListView(
+                              controller: controller,"""),
+    ])
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -1370,6 +1817,7 @@ def main():
     revision_v9()
     revision_v10()
     revision_v11()
+    revision_v13()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")
