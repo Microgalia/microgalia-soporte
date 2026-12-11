@@ -210,6 +210,31 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      - name: Provide unzip for flutter-action
+        # Windows runner images from late 2026 no longer ship unzip in Git Bash; setup.sh needs it.
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then exit 0; fi
+          d="$RUNNER_TEMP/mgbin"
+          mkdir -p "$d"
+          cat > "$d/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          set -e
+          dest=.
+          archive=
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dest="$2"; shift 2 ;;
+              -*) shift ;;
+              *) [ -z "$archive" ] && archive="$1"; shift ;;
+            esac
+          done
+          mkdir -p "$dest"
+          "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$dest")"
+          EOF
+          chmod +x "$d/unzip"
+          cygpath -w "$d" >> "$GITHUB_PATH"
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
