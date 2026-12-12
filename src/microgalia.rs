@@ -870,7 +870,14 @@ static ULTIMA_TEMPORAL: std::sync::Mutex<String> = std::sync::Mutex::new(String:
 /// v13: al entrar un tecnico, RustDesk cambia la contrasena temporal (un solo uso). Se
 /// guarda la que uso el tecnico: es la que queda como permanente al instalar, para que su
 /// sesion (que la recuerda) vuelva a entrar sola.
-pub fn recordar_temporal(clave: &str) {
+pub fn recordar_temporal(_clave: &str) {
+    // v15: ya no se usa (el gancho de la v13 sigue en connection.rs). Se llamaba tras
+    // cualquier entrada autorizada, tambien las de Chat/Archivos que entran por la sesion
+    // abierta, y entonces la temporal ya era la nueva: ahora se anota en temporal_aceptada.
+}
+
+/// v15: el tecnico ha entrado con esta contrasena temporal (antes de que se cambie).
+pub fn temporal_aceptada(clave: &str) {
     if !clave.is_empty() {
         *ULTIMA_TEMPORAL.lock().unwrap() = clave.to_owned();
     }

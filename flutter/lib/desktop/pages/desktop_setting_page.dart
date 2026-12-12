@@ -297,7 +297,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                 _header(context),
                 Flexible(child: _listView(tabs: _settingTabs())),
                 // microgalia: Salir (sin guardar) y Guardar; los dos vuelven a Inicio.
-                if (!isWeb && !bind.isIncomingOnly())
+                if (!isWeb) // microgalia v15: tambien en el Equipo
                   Row(children: [
                     Expanded(
                       child: SizedBox(

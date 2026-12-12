@@ -1384,12 +1384,15 @@ def revision_v13():
     Nada se da por bueno hasta pulsarlo (si se sale sin guardar se deshace, tambien al
     arrancar tras un cierre). La ventana principal ya no muestra pestanas."""
     sp = "flutter/lib/desktop/pages/desktop_setting_page.dart"
+    reemplazar_si(sp, """                if (!isWeb && !bind.isIncomingOnly())
+""", """                if (!isWeb) // microgalia v15: tambien en el Equipo
+""")
     patch(sp, [
         ("""                Flexible(child: _listView(tabs: _settingTabs())),
 """,
          """                Flexible(child: _listView(tabs: _settingTabs())),
                 // microgalia: Salir (sin guardar) y Guardar; los dos vuelven a Inicio.
-                if (!isWeb && !bind.isIncomingOnly())
+                if (!isWeb) // microgalia v15: tambien en el Equipo
                   Row(children: [
                     Expanded(
                       child: SizedBox(
@@ -1874,6 +1877,75 @@ fn microgalia_borrar_datos() -> String {
     ])
 
 
+def revision_v15():
+    """Revision 15: (1) la contrasena temporal que queda como permanente al instalar el
+    desatendido se anota cuando el tecnico entra CON ella (validate_password), no tras
+    cualquier entrada: las ventanas de Chat o Archivos entran por la sesion ya abierta y la
+    v13 anotaba entonces la temporal ya cambiada ("Contrasena incorrecta" al reconectar).
+    (2) Boton Ctrl+Alt+Supr en la barra (equipos Windows, con teclado). (3) Guardar y
+    Salir tambien en la configuracion del Equipo (en la revision 13, que es donde estan):
+    desde la v13 la seccion Seguridad no tiene Guardar propio y el Equipo no podia guardar."""
+    patch("src/server/connection.rs", [
+        ("""            if self.validate_password_plain(&password) {
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::TemporaryPassword);
+""",
+         """            if self.validate_password_plain(&password) {
+                // microgalia v15: es la que queda como permanente si se instala el desatendido.
+                #[cfg(windows)]
+                crate::microgalia::temporal_aceptada(&password);
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::TemporaryPassword);
+"""),
+    ])
+    tb = "flutter/lib/desktop/widgets/remote_toolbar.dart"
+    patch(tb, [
+        ("""    toolbarItems
+        .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+    toolbarItems.add(_MgPantallaCompletaMenu""",
+         """    toolbarItems.add(_MgCtrlAltSuprMenu(ffi: widget.ffi)); // microgalia v15
+    toolbarItems
+        .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+    toolbarItems.add(_MgPantallaCompletaMenu"""),
+        ("""      'Close': 'Desconectar',
+    }[tooltip];""",
+         """      'Ctrl + Alt + Supr': 'Ctrl+Alt+Supr',
+      'Close': 'Desconectar',
+    }[tooltip];"""),
+    ])
+    _anadir(tb, "class _MgCtrlAltSuprMenu", """
+// Microgalia v15: Ctrl+Alt+Supr a la vista (inicio de sesion en Windows / Windows Server).
+class _MgCtrlAltSuprMenu extends StatelessWidget {
+  final FFI ffi;
+  const _MgCtrlAltSuprMenu({Key? key, required this.ffi}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final pi = ffi.ffiModel.pi;
+      if (!pi.isSet.value ||
+          pi.platform != kPeerPlatformWindows ||
+          ffi.ffiModel.viewOnly ||
+          !ffi.ffiModel.keyboard) {
+        return const Offstage();
+      }
+      return _IconMenuButton(
+        icon: const SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Center(
+              child: Icon(Icons.keyboard_alt_outlined,
+                  color: Colors.white, size: 20)),
+        ),
+        tooltip: 'Ctrl + Alt + Supr',
+        onPressed: () => bind.sessionCtrlAltDel(sessionId: ffi.sessionId),
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      );
+    });
+  }
+}
+""")
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -1892,6 +1964,7 @@ def main():
     revision_v11()
     revision_v13()
     revision_v14()
+    revision_v15()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

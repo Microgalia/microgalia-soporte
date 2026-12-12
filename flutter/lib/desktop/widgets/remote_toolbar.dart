@@ -839,6 +839,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       }
     }));
 
+    toolbarItems.add(_MgCtrlAltSuprMenu(ffi: widget.ffi)); // microgalia v15
     toolbarItems
         .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
     toolbarItems.add(_MgPantallaCompletaMenu(setFullscreen: _setFullscreen));
@@ -3965,6 +3966,7 @@ String? mgEtiquetaBarra(String tooltip) => const {
       'Keyboard Settings': 'Teclado',
       'Guardar en el Directorio': 'Directorio',
       'Instalar acceso desatendido': 'Desatendido',
+      'Ctrl + Alt + Supr': 'Ctrl+Alt+Supr',
       'Close': 'Desconectar',
     }[tooltip];
 
@@ -4024,6 +4026,38 @@ class _MgPantallaCompletaMenu extends StatelessWidget {
             color: Colors.white, size: 20),
         tooltip: completa ? 'Salir de pantalla completa' : 'Pantalla completa',
         onPressed: () => setFullscreen(!completa),
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
+      );
+    });
+  }
+}
+
+// Microgalia v15: Ctrl+Alt+Supr a la vista (inicio de sesion en Windows / Windows Server).
+class _MgCtrlAltSuprMenu extends StatelessWidget {
+  final FFI ffi;
+  const _MgCtrlAltSuprMenu({Key? key, required this.ffi}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final pi = ffi.ffiModel.pi;
+      if (!pi.isSet.value ||
+          pi.platform != kPeerPlatformWindows ||
+          ffi.ffiModel.viewOnly ||
+          !ffi.ffiModel.keyboard) {
+        return const Offstage();
+      }
+      return _IconMenuButton(
+        icon: const SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Center(
+              child: Icon(Icons.keyboard_alt_outlined,
+                  color: Colors.white, size: 20)),
+        ),
+        tooltip: 'Ctrl + Alt + Supr',
+        onPressed: () => bind.sessionCtrlAltDel(sessionId: ffi.sessionId),
         color: _ToolbarTheme.blueColor,
         hoverColor: _ToolbarTheme.hoverBlueColor,
       );

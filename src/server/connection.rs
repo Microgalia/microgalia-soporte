@@ -2652,6 +2652,9 @@ impl Connection {
         if password::temporary_enabled() {
             let password = password::temporary_password();
             if self.validate_password_plain(&password) {
+                // microgalia v15: es la que queda como permanente si se instala el desatendido.
+                #[cfg(windows)]
+                crate::microgalia::temporal_aceptada(&password);
                 self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::TemporaryPassword);
                 raii::AuthedConnID::update_or_insert_session(
                     self.session_key(),

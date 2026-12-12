@@ -953,6 +953,20 @@ void mgSalirConfig() {
   } catch (e) {
     debugPrint('microgalia: $e');
   }
+  _mgCerrarConfigEquipo();
+}
+
+/// v15: en el Equipo (solo entrante) volver a Inicio no cierra la pestana de configuracion
+/// (en el Tecnico si); se cierra aqui para que se deshaga lo no guardado.
+void _mgCerrarConfigEquipo() {
+  if (!bind.isIncomingOnly()) return;
+  Future.delayed(const Duration(milliseconds: 150), () {
+    try {
+      Get.find<DesktopTabController>().closeBy(kTabLabelSettingPage);
+    } catch (e) {
+      debugPrint('microgalia: $e');
+    }
+  });
 }
 
 /// Boton Guardar de la configuracion: aplica las contrasenas, da por buenos los
@@ -972,4 +986,5 @@ Future<void> mgGuardarConfig() async {
   } catch (e) {
     debugPrint('microgalia: $e');
   }
+  _mgCerrarConfigEquipo();
 }

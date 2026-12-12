@@ -167,3 +167,9 @@ código de la versión** antes de aplicarlos):
 - Columna izquierda de Configuracion de 240 (Guardar salia en dos lineas).
 - Barra de la sesion blanca tambien con el tema oscuro: el MenuBar de cada boton pintaba el fondo del tema.
 - CI (no es de esta revision, ya subido): sustituto de unzip para flutter-action en Windows (las imagenes nuevas ya no lo traen).
+
+## Revision 15 (1.5.3-15)
+- Desatendido con "Contrasena incorrecta" al reconectar: la v13 anotaba la temporal tras cualquier entrada autorizada. Las ventanas de Chat o Gestor de archivos entran por la sesion ya abierta (sin la temporal) y en ese momento la temporal ya era la nueva, asi que el Equipo quedaba con una contrasena que el Tecnico no tenia. Ahora se anota en validate_password, solo cuando se entra con la temporal (temporal_aceptada); recordar_temporal queda vacio.
+- Boton Ctrl+Alt+Supr en la barra de la sesion (equipos Windows con permiso de teclado), para iniciar sesion en Windows / Windows Server. Antes solo estaba en Control y solo si el equipo tenia el servicio instalado.
+- Equipo: botones Guardar y Salir en la configuracion, como en el Tecnico (desde la v13 la seccion Seguridad no tiene Guardar propio y el Equipo no podia guardar las contrasenas). Al salir o guardar se cierra la pestana de configuracion para que se deshaga lo no guardado.
+- microgalia/despliegue/tecnico_sin_claves.ps1: genera el Tecnico sin contrasenas (bloque MGCFGv01 como generar_instalador.ps1).
