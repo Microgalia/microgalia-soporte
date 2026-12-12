@@ -926,8 +926,8 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         elevation: MaterialStatePropertyAll(0),
         shape: MaterialStatePropertyAll(BeveledRectangleBorder()),
       ).copyWith(
-              backgroundColor:
-                  Theme.of(context).menuBarTheme.style?.backgroundColor)),
+              // microgalia v14: blanco tambien con el tema oscuro.
+              backgroundColor: const MaterialStatePropertyAll(Colors.white))),
     );
   }
 }

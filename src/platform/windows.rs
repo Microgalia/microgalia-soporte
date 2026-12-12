@@ -1905,11 +1905,10 @@ fn get_uninstall(kill_self: bool, uninstall_printer: bool) -> ResultType<String>
     if exist \"{start_menu}\" rd /s /q \"{start_menu}\"
     if exist \"%PUBLIC%\\Desktop\\{app_name}.lnk\" del /f /q \"%PUBLIC%\\Desktop\\{app_name}.lnk\"
     if exist \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\" del /f /q \"%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\{app_name} Tray.lnk\"
-    rem microgalia-borrar-datos
-    for /d %%U in (\"%SystemDrive%\\Users\\*\") do if exist \"%%U\\AppData\\Roaming\\{app_name}\" rd /s /q \"%%U\\AppData\\Roaming\\{app_name}\"
-    if exist \"%WINDIR%\\System32\\config\\systemprofile\\AppData\\Roaming\\{app_name}\" rd /s /q \"%WINDIR%\\System32\\config\\systemprofile\\AppData\\Roaming\\{app_name}\"
-    if exist \"%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\" rd /s /q \"%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\"
+    {borrar_datos}
     ",
+        // microgalia v14: los datos solo se borran al desinstalar de verdad (kill_self).
+        borrar_datos = if kill_self { microgalia_borrar_datos() } else { String::new() },
         before_uninstall=get_before_uninstall(kill_self)?,
         uninstall_amyuni_idd=get_uninstall_amyuni_idd(),
         app_name = crate::get_app_name(),
@@ -5004,4 +5003,15 @@ ProcessId=10136
         );
         assert_eq!(pids.len(), 0);
     }
+}
+
+/// Microgalia: borra la configuracion de todos los usuarios (solo al desinstalar).
+fn microgalia_borrar_datos() -> String {
+    let app_name = crate::get_app_name();
+    format!(
+        "rem microgalia-borrar-datos
+    for /d %%U in (\"%SystemDrive%\\Users\\*\") do if exist \"%%U\\AppData\\Roaming\\{app_name}\" rd /s /q \"%%U\\AppData\\Roaming\\{app_name}\"
+    if exist \"%WINDIR%\\System32\\config\\systemprofile\\AppData\\Roaming\\{app_name}\" rd /s /q \"%WINDIR%\\System32\\config\\systemprofile\\AppData\\Roaming\\{app_name}\"
+    if exist \"%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\" rd /s /q \"%WINDIR%\\ServiceProfiles\\LocalService\\AppData\\Roaming\\{app_name}\""
+    )
 }

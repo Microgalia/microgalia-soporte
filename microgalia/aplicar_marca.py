@@ -64,6 +64,36 @@ def patch_re(rel, pattern, repl, expect_min=1):
 
 
 # ----------------------------------------------------------------- nucleo
+# v9/v14: al desinstalar se borra la configuracion de todos los usuarios. Desde la v14 solo
+# en la desinstalacion de verdad (kill_self): install_me tambien usa estos comandos y
+# borraba la configuracion del rapido al instalar el desatendido (y la del Tecnico al
+# reinstalar).
+V9_INTERMEDIO = """Startup\\\\{app_name} Tray.lnk\\"
+    rem microgalia-borrar-datos
+    for /d %%U in (\\"%SystemDrive%\\\\Users\\\\*\\") do if exist \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    if exist \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    if exist \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    ",
+        before_uninstall=get_before_uninstall(kill_self)?,"""
+V9_DESINSTALAR = """Startup\\\\{app_name} Tray.lnk\\"
+    {borrar_datos}
+    ",
+        // microgalia v14: los datos solo se borran al desinstalar de verdad (kill_self).
+        borrar_datos = if kill_self { microgalia_borrar_datos() } else { String::new() },
+        before_uninstall=get_before_uninstall(kill_self)?,"""
+
+
+def reemplazar_si(rel, viejo, nuevo):
+    """Como patch, pero sin error si no esta: paso de una version anterior del parche."""
+    path = os.path.join(ROOT, rel)
+    with open(path, "r", encoding="utf-8", newline="") as f:
+        text = f.read()
+    if nuevo not in text and viejo in text:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text.replace(viejo, nuevo))
+        print("  modificado:", rel)
+
+
 def core():
     patch("libs/hbb_common/src/config.rs", [
         ('APP_NAME: RwLock<String> = RwLock::new("RustDesk".to_owned());',
@@ -1205,17 +1235,12 @@ def revision_v9():
     ])
     # Desinstalar: borrar configuracion (ID, claves, contrasenas, registros) de todos los
     # usuarios y del servicio. Vale para Windows, para --uninstall y para la orden del panel.
+    reemplazar_si("src/platform/windows.rs", V9_INTERMEDIO, V9_DESINSTALAR)
     patch("src/platform/windows.rs", [
         ("""Startup\\\\{app_name} Tray.lnk\\"
     ",
         before_uninstall=get_before_uninstall(kill_self)?,""",
-         """Startup\\\\{app_name} Tray.lnk\\"
-    rem microgalia-borrar-datos
-    for /d %%U in (\\"%SystemDrive%\\\\Users\\\\*\\") do if exist \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\"
-    if exist \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\"
-    if exist \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\"
-    ",
-        before_uninstall=get_before_uninstall(kill_self)?,"""),
+         V9_DESINSTALAR),
     ])
 
 def revision_v10():
@@ -1801,6 +1826,54 @@ import 'package:flutter_hbb/desktop/pages/microgalia_v6.dart';
     ])
 
 
+def revision_v14():
+    """Revision 14: (1) el borrado de datos de la v9 pasa a microgalia_borrar_datos() y solo
+    se usa al desinstalar. (2) Ventana del Tecnico de al menos 1000x720 (cabe el inicio de
+    sesion del Directorio). (3) Columna de Configuracion mas ancha (Guardar en una linea).
+    (4) Barra de la sesion blanca tambien con el tema oscuro (el MenuBar pintaba el fondo
+    del tema encima)."""
+    _anadir("src/platform/windows.rs", "fn microgalia_borrar_datos()", """
+/// Microgalia: borra la configuracion de todos los usuarios (solo al desinstalar).
+fn microgalia_borrar_datos() -> String {
+    let app_name = crate::get_app_name();
+    format!(
+        "rem microgalia-borrar-datos
+    for /d %%U in (\\"%SystemDrive%\\\\Users\\\\*\\") do if exist \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%%U\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    if exist \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\System32\\\\config\\\\systemprofile\\\\AppData\\\\Roaming\\\\{app_name}\\"
+    if exist \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\" rd /s /q \\"%WINDIR%\\\\ServiceProfiles\\\\LocalService\\\\AppData\\\\Roaming\\\\{app_name}\\""
+    )
+}
+""")
+    patch("flutter/lib/main.dart", [
+        ("""    await restoreWindowPosition(WindowType.Main);
+""",
+         """    await restoreWindowPosition(WindowType.Main);
+    // microgalia v14: la ventana del Tecnico no baja de 1000x720 (cabe el Directorio).
+    if (!bind.isIncomingOnly()) {
+      const minimo = Size(1000, 720);
+      await windowManager.setMinimumSize(minimo);
+      final actual = await windowManager.getSize();
+      if (actual.width < minimo.width || actual.height < minimo.height) {
+        await windowManager.setSize(Size(
+            actual.width < minimo.width ? minimo.width : actual.width,
+            actual.height < minimo.height ? minimo.height : actual.height));
+        await windowManager.center();
+      }
+    }
+"""),
+    ])
+    patch("flutter/lib/desktop/pages/desktop_setting_page.dart", [
+        ("const double _kTabWidth = 200;",
+         "const double _kTabWidth = 240; // microgalia v14: caben Salir y Guardar"),
+    ])
+    patch("flutter/lib/desktop/widgets/remote_toolbar.dart", [
+        ("""              backgroundColor:
+                  Theme.of(context).menuBarTheme.style?.backgroundColor)),""",
+         """              // microgalia v14: blanco tambien con el tema oscuro.
+              backgroundColor: const MaterialStatePropertyAll(Colors.white))),"""),
+    ])
+
+
 def main():
     print("Aplicando marca", DISPLAY)
     core()
@@ -1818,6 +1891,7 @@ def main():
     revision_v10()
     revision_v11()
     revision_v13()
+    revision_v14()
     workflows()
     if errors:
         print("\nERRORES (revisar, posible cambio de version de RustDesk):")

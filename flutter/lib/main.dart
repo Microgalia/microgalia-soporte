@@ -155,6 +155,18 @@ void runMainApp(bool startService) async {
   windowManager.waitUntilReadyToShow(windowOptions, () async {
     // Restore the location of the main window before window hide or show.
     await restoreWindowPosition(WindowType.Main);
+    // microgalia v14: la ventana del Tecnico no baja de 1000x720 (cabe el Directorio).
+    if (!bind.isIncomingOnly()) {
+      const minimo = Size(1000, 720);
+      await windowManager.setMinimumSize(minimo);
+      final actual = await windowManager.getSize();
+      if (actual.width < minimo.width || actual.height < minimo.height) {
+        await windowManager.setSize(Size(
+            actual.width < minimo.width ? minimo.width : actual.width,
+            actual.height < minimo.height ? minimo.height : actual.height));
+        await windowManager.center();
+      }
+    }
     // Check the startup argument, if we successfully handle the argument, we keep the main window hidden.
     final handledByUniLinks = await initUniLinks();
     debugPrint("handled by uni links: $handledByUniLinks");

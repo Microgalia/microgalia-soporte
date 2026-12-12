@@ -159,3 +159,11 @@ código de la versión** antes de aplicarlos):
 - Contrasenas al panel: al Guardar, la interfaz las cifra para la clave de caja del panel (main_microgalia_informar) y el servicio las manda en la consulta (formato mgreq3, firmado). El servidor solo las guarda si coinciden con la huella. Tecnicos: se ven en el panel (solo ver/copiar). Equipos: el cambio local deja de salir como "Cambiada en el equipo".
 - Servidor (ya subido): LibretaClaves con clave_caja.bin (copia en secretos/panel_clave_caja.bin), acepta mgreq2 y mgreq3.
 - Panel > Equipos (solo servidor, ya subido): columna "Cliente / Tecnico" con el usuario del panel en los tecnicos, sin el contador en los grupos y la pagina sin cache del navegador.
+
+## Revision 14 (1.5.3-14)
+- La bandeja heredaba del instalador la variable MICROGALIA_EXE. Al pulsar el icono, la ventana que abria creia ser el instalador y reinstalaba encima de si misma: el borrado de la carpeta se llevaba data\ (app.so) y la ventana ya no abria (procesos repetidos en el Administrador de tareas). Ahora gestionar() lee la variable una vez y la quita, y el ejecutable instalado (Archivos de programa) nunca se instala encima de si mismo. Afectaba al Tecnico y a los Equipos generados.
+- install_me usa los comandos de desinstalar (get_uninstall(false, false)) y desde la v9 incluian el borrado de datos de todos los usuarios. Al pulsar "Desatendido" se borraba la configuracion del rapido antes de --import-config: el ID se conservaba (se genera igual) pero la sal de la contrasena no, y el tecnico tenia que volver a escribirla. Reinstalar el Tecnico tambien empezaba de cero. Ahora el borrado (microgalia_borrar_datos) solo va en la desinstalacion de verdad (kill_self).
+- Ventana del Tecnico de al menos 1000x720 (cabia mal el inicio de sesion del Directorio).
+- Columna izquierda de Configuracion de 240 (Guardar salia en dos lineas).
+- Barra de la sesion blanca tambien con el tema oscuro: el MenuBar de cada boton pintaba el fondo del tema.
+- CI (no es de esta revision, ya subido): sustituto de unzip para flutter-action en Windows (las imagenes nuevas ya no lo traen).

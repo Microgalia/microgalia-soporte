@@ -94,6 +94,10 @@ fn registra_en_panel(modo: &str) -> bool {
 /// Llamado al principio de core_main. Devuelve true si se ha encargado de la ejecucion
 /// (el proceso debe terminar).
 pub fn gestionar(args: &[String]) -> bool {
+    // v14: la marca del instalador se lee una sola vez y se quita, para que no la hereden
+    // los procesos que lanza (la bandeja la heredaba y al pulsarla se reinstalaba encima).
+    let exe_original = std::env::var("MICROGALIA_EXE").ok();
+    std::env::remove_var("MICROGALIA_EXE");
     // v6: el cliente pulsa "Instalar acceso desatendido" en el Soporte rapido.
     // Se instala como Equipo sin contrasenas: las pone el tecnico desde Configuracion.
     // v10: el rapido pasa su contrasena temporal, que queda como permanente: el tecnico que
@@ -145,9 +149,13 @@ pub fn gestionar(args: &[String]) -> bool {
     if !args.is_empty() {
         return false;
     }
-    let Ok(origen) = std::env::var("MICROGALIA_EXE") else {
+    let Some(origen) = exe_original else {
         return false;
     };
+    // v14: el programa ya instalado nunca se instala encima de si mismo.
+    if es_exe_instalado() {
+        return false;
+    }
     let Some(d) = leer(Path::new(&origen)) else {
         // v6: la plantilla del generador no se ejecuta directamente.
         let nombre = Path::new(&origen)
@@ -182,6 +190,14 @@ pub fn gestionar(args: &[String]) -> bool {
         }
     }
     true
+}
+
+/// v14: true si este proceso es el ejecutable instalado (Archivos de programa).
+fn es_exe_instalado() -> bool {
+    let (_, _, _, exe) = crate::platform::windows::get_install_info();
+    std::env::current_exe()
+        .map(|actual| actual.to_string_lossy().eq_ignore_ascii_case(&exe))
+        .unwrap_or(false)
 }
 
 /// v13: el proceso elevado puede ser de otra cuenta (administrador distinto del usuario).
